@@ -15,6 +15,9 @@ from fastapi import FastAPI, File, Header, HTTPException, Query, Request, Upload
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from api.mcp_lifecycle import lifespan as mcp_lifespan
+from api.mcp_server import protected_mcp_app
+
 from scripts.check_doc import audit_file
 
 API_VERSION = "1"
@@ -36,6 +39,7 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=mcp_lifespan,
 )
 
 
@@ -87,6 +91,8 @@ def _validate_ooxml(path: Path, extension: str) -> None:
 @app.middleware("http")
 async def request_size_guard(request: Request, call_next):
     # Reject oversized requests before multipart parsing when Content-Length is present.
+    if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
+        return await call_next(request)
     length = request.headers.get("content-length")
     if length:
         try:
@@ -168,3 +174,7 @@ async def create_audit(
             except OSError:
                 # Do not expose local paths or document content in the response.
                 pass
+
+
+# Mount last so this catch-all does not shadow the HTTP API routes above.
+app.mount('/', protected_mcp_app)

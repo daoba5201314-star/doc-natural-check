@@ -84,6 +84,10 @@ def read_ooxml(path):
                 signals["hidden_sheets"] = wb.count('state="hidden"') + wb.count('state="veryHidden"')
             signals["formula_cells"] = formulas
             signals["value_cells"] = values
+            for sh in sheets:
+                xml = z.read(sh).decode("utf-8", "ignore")
+                texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
+                signals["hidden_rows"] = signals.get("hidden_rows", 0) + xml.count('hidden="1"')
             if "xl/sharedStrings.xml" in names:
                 root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
                 texts = [t.text or "" for t in root.iter()
@@ -108,6 +112,13 @@ def read_ooxml(path):
                 if 'show="0"' in z.read(sl).decode("utf-8", "ignore")[:2000]:
                     hidden += 1
             signals["hidden_slides"] = hidden
+            pics = charts = 0
+            for sl in slides:
+                xml = z.read(sl).decode("utf-8", "ignore")
+                pics += xml.count("<p:pic>")
+                charts += xml.count("graphicFrame")
+            signals["pictures"] = pics
+            signals["charts_or_tables"] = charts
     return "\n".join(texts), meta, signals
 
 
@@ -186,8 +197,8 @@ def check(path, mode="report", ignore=(), rules_path=None):
             f"xlsx 有 {signals['value_cells']} 个数值单元格但无公式（普通数据表也可能如此，仅作质量提示）",
             "合计/平均等派生值改用公式")
     shapes = signals.get("shapes_per_slide") or []
-    if len(shapes) >= 5 and len(set(shapes)) == 1:
-        add("low", "style", "uniform_layout",
+    if len(shapes) >= 8 and len(set(shapes)) == 1:
+        add("info", "style", "uniform_layout",
             f"pptx 共 {len(shapes)} 页，每页形状数完全相同",
             "版式做变化，重点页单独设计")
     # ---- 风格偏好（单独计分，不与硬痕迹混）----
@@ -242,6 +253,10 @@ def main():
             reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
                             "findings": []})
             continue
+        if path.stat().st_size > 200 * 1024 * 1024:
+            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
+                            "findings": []})
+            continue
         try:
             reports.append(check(path, args.mode, ignore, args.rules))
         except (OSError, zipfile.BadZipFile) as exc:
@@ -258,6 +273,9 @@ def main():
             pass
         else:
             print(f"== {report['file']} (mode={args.mode}) ==")
+            if "error" in report:
+                print(f"错误: {report['error']}")
+                continue
             print(f"段落 {report['段落数']} · 字数 {report['总字数']} · "
                   f"硬痕迹 {report['硬痕迹数']} · 风格提示 {report['风格提示数']}")
             for f in report["findings"]:

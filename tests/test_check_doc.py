@@ -252,3 +252,12 @@ def test_table_only_evidence():
         assert len(f["evidence"]["items"]) == 2
         assert "×2" in f["message"]
     finally: os.unlink(name)
+
+def test_table_cell_beyond_80_chars():
+    import os
+    name = _docx(f"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>{'字'*90}{ZW}尾</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+    try:
+        f = _zw_finding(name)
+        assert f["location"]["match_count"] == 1
+        assert ZW in f["evidence"]["items"][0]["context"]
+    finally: os.unlink(name)

@@ -92,7 +92,7 @@ def read_ooxml(path):
                         txt = "".join(t.text or "" for t in tc.iter(f"{{{ns}}}t"))
                         if txt:
                             cells.append({"table": ti, "row": ri,
-                                          "column": ci, "text": txt[:80]})
+                                          "column": ci, "text": txt})
             signals["table_cells"] = cells
             levels = [int(re.search(r"\d", h).group()) for h in styles]
             signals["heading_skips"] = sum(

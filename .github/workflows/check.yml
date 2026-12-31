@@ -28,9 +28,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install API test dependencies
+      - name: Install API and MCP test dependencies
         run: |
           pip install -r requirements-api.txt
           pip install pytest httpx
-      - name: Test hosted API
-        run: pytest tests/test_api.py -q
+      - name: Test hosted API and MCP adapter
+        run: pytest tests/test_api.py tests/test_mcp.py -q

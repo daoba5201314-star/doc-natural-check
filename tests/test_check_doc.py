@@ -80,3 +80,35 @@ def test_disabled_rules():
 def test_terminal_error_no_crash():
     out = run("不存在.docx")
     assert "错误" in out
+
+def _zip(suffix, parts):
+    import tempfile, zipfile
+    f = tempfile.NamedTemporaryFile("wb", suffix=suffix, delete=False)
+    name = f.name; f.close()
+    with zipfile.ZipFile(name, "w") as z:
+        for k, v in parts.items():
+            z.writestr(k, v)
+    return name
+
+def test_xlsx_formula_error_and_hidden_sheet():
+    import os
+    name = _zip(".xlsx", {
+        "xl/workbook.xml": '<workbook><sheets><sheet name="a" state="hidden"/></sheets></workbook>',
+        "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c r="A1"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        codes = [f["code"] for f in data["findings"]]
+        assert "formula_errors" in codes and "hidden_sheets" in codes
+    finally:
+        os.unlink(name)
+
+def test_pptx_hidden_slide():
+    import os
+    name = _zip(".pptx", {
+        "ppt/presentation.xml": '<p:presentation xmlns:p="x"><p:sldSz cx="9144000" cy="6858000"/></p:presentation>',
+        "ppt/slides/slide1.xml": '<p:sld xmlns:p="x" show="0"><p:cSld/></p:sld>'})
+    try:
+        data = json.loads(run("--json", name))
+        assert "hidden_slides" in [f["code"] for f in data["findings"]]
+    finally:
+        os.unlink(name)

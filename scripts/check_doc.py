@@ -76,6 +76,11 @@ def read_ooxml(path):
             fonts = re.findall(r'w:ascii="([^"]+)"', doc_xml)
             from collections import Counter
             signals["fonts"] = dict(Counter(fonts).most_common(6))
+            styles = re.findall(r'w:val="(Heading\d|标题\d)"', doc_xml)
+            signals["heading_styles"] = styles
+            signals["empty_paragraphs"] = doc_xml.count("<w:p/>") + doc_xml.count("<w:p></w:p>")
+            signals["tables"] = doc_xml.count("<w:tbl>")
+            signals["comments_part"] = "word/comments.xml" in names
             signals["revisions"] = doc_xml.count("<w:ins ") + doc_xml.count("<w:del ")
             for part in names:
                 if re.match(r"word/(header|footer)\d*\.xml", part) or part == "word/comments.xml":
@@ -99,6 +104,10 @@ def read_ooxml(path):
                 xml = z.read(sh).decode("utf-8", "ignore")
                 texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
                 signals["hidden_rows"] = signals.get("hidden_rows", 0) + xml.count('hidden="1"')
+                signals["formula_errors"] = signals.get("formula_errors", 0) + sum(
+                    xml.count(e) for e in ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?"))
+                signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
+                signals["conditional_formats"] = signals.get("conditional_formats", 0) + xml.count("<conditionalFormatting")
             if "xl/sharedStrings.xml" in names:
                 root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
                 texts.extend(t.text or "" for t in root.iter()
@@ -130,6 +139,14 @@ def read_ooxml(path):
                 charts += xml.count("graphicFrame")
             signals["pictures"] = pics
             signals["graphic_frames"] = charts  # graphicFrame数量，不区分图表/表格
+            if "ppt/presentation.xml" in names:
+                pres = z.read("ppt/presentation.xml").decode("utf-8", "ignore")
+                m = re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', pres)
+                if m:
+                    signals["slide_size_emu"] = [int(m.group(1)), int(m.group(2))]
+            signals["external_links"] = sum(
+                z.read(n).decode("utf-8", "ignore").count('TargetMode="External"')
+                for n in names if n.endswith(".rels"))
     return "\n".join(texts), meta, signals
 
 
@@ -153,7 +170,8 @@ def finding(level, kind, rule, detail, fix):
     category, confidence = CATEGORY.get(rule, ("quality_warning", "low"))
     return {"code": rule, "severity": level, "confidence": confidence,
             "category": category, "layer": layer,
-            "message": detail, "fix": fix,
+            "message": detail, "location": None, "evidence": detail,
+            "fix": fix,
             "level": level, "kind": kind, "rule": rule, "detail": detail}
 
 

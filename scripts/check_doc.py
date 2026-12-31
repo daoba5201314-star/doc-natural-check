@@ -83,6 +83,15 @@ def read_ooxml(path):
             signals["empty_paragraphs"] = doc_xml.count("<w:p/>") + doc_xml.count("<w:p></w:p>")
             signals["tables"] = doc_xml.count("<w:tbl>")
             signals["comments_part"] = "word/comments.xml" in names
+            cells = []
+            for ti, tbl in enumerate(root.iter(f"{{{ns}}}tbl"), 1):
+                for ri, tr in enumerate(tbl.iter(f"{{{ns}}}tr"), 1):
+                    for ci, tc in enumerate(tr.iter(f"{{{ns}}}tc"), 1):
+                        txt = "".join(t.text or "" for t in tc.iter(f"{{{ns}}}t"))
+                        if txt:
+                            cells.append({"table": ti, "row": ri,
+                                          "column": ci, "text": txt[:80]})
+            signals["table_cells"] = cells
             levels = [int(re.search(r"\d", h).group()) for h in styles]
             signals["heading_skips"] = sum(
                 1 for a, b in zip(levels, levels[1:]) if b - a > 1)

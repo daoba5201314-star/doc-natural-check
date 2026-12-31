@@ -29,7 +29,22 @@ python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 ```
 
 `--mode`：`academic` 学术文（套话容忍高）/ `report` 报告（默认）/ `casual` 日常文。
-`--ignore`：逗号分隔规则名，过滤不想看的提示。\n\n### 评分、报告与批量审计\n\n```bash\n# 对单个文档生成 JSON 与独立 HTML 报告\npython3 scripts/check_doc.py --html --json 作业.docx\n\n# 扫描目录（含子目录），生成 audit-reports/audit-report.json\npython3 scripts/check_doc.py --recursive --json ./待检查文件夹\n\n# 将本次审计与历史 JSON 报告比较，输出 audit-comparison.json\npython3 scripts/check_doc.py --json --compare audit-reports/audit-report.json 作业.docx\n```\n\n报告默认写入 `audit-reports/`，可用 `--out-dir` 指定目录。四维评分包括文档完整性、来源可追溯性、结构质量和写作质量；分数是固定规则扣分后的质量参考，不是 AI 生成概率，也不代表作者身份判断。HTML 报告会展示各维度分数、问题位置和建议。
+`--ignore`：逗号分隔规则名，过滤不想看的提示。
+
+### 评分、报告与批量审计
+
+```bash
+# 对单个文档生成 JSON 与独立 HTML 报告
+python3 scripts/check_doc.py --html --json 作业.docx
+
+# 扫描目录（含子目录），生成 audit-reports/audit-report.json
+python3 scripts/check_doc.py --recursive --json ./待检查文件夹
+
+# 将本次审计与历史 JSON 报告比较，输出 audit-comparison.json
+python3 scripts/check_doc.py --json --compare audit-reports/audit-report.json 作业.docx
+```
+
+报告默认写入 `audit-reports/`，可用 `--out-dir` 指定目录。四维评分包括文档完整性、来源可追溯性、结构质量和写作质量；分数是固定规则扣分后的质量参考，不是 AI 生成概率，也不代表作者身份判断。HTML 报告会展示各维度分数、问题位置和建议。
 
 终端输出示例：
 

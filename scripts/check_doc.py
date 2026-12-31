@@ -244,7 +244,8 @@ def check(path, mode="report", ignore=(), rules_path=None):
 
     # ---- 硬痕迹 ----
     for ch, name in rules["zero_width"].items():
-        if text.count(ch):
+        if text.count(ch) or any(ch in c["text"]
+                                  for c in signals.get("table_cells", [])):
             hits = [{"paragraph": i + 1, "count": t.count(ch)}
                     for i, t in enumerate(paras) if ch in t]
             for cell in signals.get("table_cells", []):

@@ -19,3 +19,35 @@ def test_modes():
         data = json.loads(run("--json", "--mode", mode,
                               str(ROOT/"examples/ai-ish.txt")))
         assert data["mode"] == mode
+
+def test_normal_text_no_hard_traces():
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+        f.write("今天去图书馆借了三本书。\n\n晚上和室友去操场跑了五圈，风很大。\n\n明天早八，先睡了。")
+        name = f.name
+    try:
+        data = json.loads(run("--json", name))
+        assert data["分类统计"]["verified_anomaly"] == 0
+    finally:
+        os.unlink(name)
+
+def test_missing_file_isolated():
+    data = json.loads(run("--json", "不存在.docx", str(ROOT/"examples/ai-ish.txt")))
+    assert "error" in data["不存在.docx"]
+    assert "findings" in data[str(ROOT/"examples/ai-ish.txt")]
+
+def test_broken_docx_no_crash(tmp_path=None):
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("wb", suffix=".docx", delete=False) as f:
+        f.write(b"not a zip"); name = f.name
+    try:
+        data = json.loads(run("--json", name))
+        assert any(f["code"] == "parse_error" for f in data["findings"])
+    finally:
+        os.unlink(name)
+
+def test_category_and_confidence():
+    data = json.loads(run("--json", str(ROOT/"examples/ai-ish.docx")))
+    for f in data["findings"]:
+        assert f["category"] in ("verified_anomaly", "tool_trace", "quality_warning")
+        assert f["confidence"] in ("low", "medium", "high")

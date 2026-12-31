@@ -13,4 +13,4 @@ services:
       - key: DOC_NATURAL_CHECK_API_TOKEN
         sync: false
       - key: MCP_ALLOWED_HOSTS
-        value: localhost:*,127.0.0.1:*,[::1]:*,doc-natural-check-api.onrender.com:*
+        value: localhost,localhost:*,127.0.0.1,127.0.0.1:*,[::1],[::1]:*,doc-natural-check-api.onrender.com,doc-natural-check-api.onrender.com:*

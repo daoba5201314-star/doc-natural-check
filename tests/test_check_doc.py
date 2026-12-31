@@ -230,3 +230,25 @@ def test_location_null_when_unknown():
     data = json.loads(run("--json", str(ROOT/"examples/ai-ish.docx")))
     residue = [f for f in data["findings"] if f["code"] == "residue"]
     assert all(f["location"] is None for f in residue)
+
+def test_evidence_per_hit():
+    import os
+    name = _docx(f"<w:p><w:r><w:t>a{ZW}b{ZW}c</w:t></w:r></w:p>"
+                 f"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>x{ZW}y</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+    try:
+        f = _zw_finding(name)
+        items = f["evidence"]["items"]
+        assert len(items) == 3
+        assert f["location"]["match_count"] == 3
+        assert all(ZW in e["context"] for e in items)
+        assert "×3" in f["message"]
+    finally: os.unlink(name)
+
+def test_table_only_evidence():
+    import os
+    name = _docx(f"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>x{ZW}{ZW}y</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+    try:
+        f = _zw_finding(name)
+        assert len(f["evidence"]["items"]) == 2
+        assert "×2" in f["message"]
+    finally: os.unlink(name)

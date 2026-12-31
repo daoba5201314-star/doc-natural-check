@@ -244,29 +244,54 @@ def check(path, mode="report", ignore=(), rules_path=None):
 
     # ---- 硬痕迹 ----
     for ch, name in rules["zero_width"].items():
-        if text.count(ch) or any(ch in c["text"]
-                                  for c in signals.get("table_cells", [])):
-            hits = [{"paragraph": i + 1, "count": t.count(ch)}
-                    for i, t in enumerate(paras) if ch in t]
-            for cell in signals.get("table_cells", []):
-                if ch in cell["text"]:
-                    hits.append({"table": cell["table"], "row": cell["row"],
-                                 "column": cell["column"],
-                                 "count": cell["text"].count(ch)})
-            ctx = next((t[max(0, t.index(ch)-20):t.index(ch)+21] for t in paras if ch in t), None)
-            if "zero_width" not in ignore and "zero_width" not in disabled:
-                findings.append(finding(
-                    "high", "hard", "zero_width",
-                    f"含 {name} ×{text.count(ch)}",
-                    "删除不可见字符后重新粘贴为纯文本",
-                    {"file_type": path.suffix.lower().lstrip("."),
-                     "locations": hits,
-                     "match_count": sum(h["count"] for h in hits),
-                     "located_count": sum(h["count"] for h in hits),
-                     "location_complete": True}
-                    if hits else None))
-                findings[-1]["evidence"] = {
-                    "unicode": name.split()[0], "context": ctx}
+        evidences = []
+        for i, t in enumerate(paras):
+            start = 0
+            while True:
+                idx = t.find(ch, start)
+                if idx < 0:
+                    break
+                evidences.append({
+                    "location": {"paragraph": i + 1},
+                    "unicode": name.split()[0],
+                    "context": t[max(0, idx - 20):idx + 21]})
+                start = idx + 1
+        for cell in signals.get("table_cells", []):
+            t = cell["text"]
+            start = 0
+            while True:
+                idx = t.find(ch, start)
+                if idx < 0:
+                    break
+                evidences.append({
+                    "location": {"table": cell["table"], "row": cell["row"],
+                                 "column": cell["column"]},
+                    "unicode": name.split()[0],
+                    "context": t[max(0, idx - 20):idx + 21]})
+                start = idx + 1
+        if evidences and "zero_width" not in ignore and "zero_width" not in disabled:
+            hits = []
+            for e in evidences:
+                loc = dict(e["location"])
+                for h in hits:
+                    if all(h.get(k) == v for k, v in loc.items()):
+                        h["count"] += 1
+                        break
+                else:
+                    hits.append({**loc, "count": 1})
+            findings.append(finding(
+                "high", "hard", "zero_width",
+                f"含 {name} ×{len(evidences)}",
+                "删除不可见字符后重新粘贴为纯文本",
+                {"file_type": path.suffix.lower().lstrip("."),
+                 "locations": hits,
+                 "match_count": len(evidences),
+                 "located_count": len(evidences),
+                 "location_complete": True}))
+            findings[-1]["evidence"] = {
+                "unicode": name.split()[0],
+                "context": evidences[0]["context"],
+                "items": evidences}
     for r in rules["residue"]:
         if r in text:
             add("high", "hard", "residue", f"含聊天残留: {r}",

@@ -1,1 +1,49 @@
-{"cliches":["值得注意的是","综上所述","不仅","而且","随着","快速发展","广泛关注","进一步","有效性","可行性","具有重要意义","在当今","众所周知","不难发现","由此可见","总而言之","然而","此外","与此同时","一方面","另一方面"],"generator_authors":["python-docx","un-named","python-pptx","openpyxl"],"residue":["oaicite","turn0search","contentReference","utm_source=chatgpt","utm_source=claude","当然可以","如果你需要","作为一个AI"],"zero_width":{" ":"U+00A0 不换行空格","​":"U+200B 零宽空格","‌":"U+200C","‍":"U+200D","﻿":"U+FEFF BOM"}}
+{
+  "cliches": [
+    "值得注意的是",
+    "综上所述",
+    "不仅",
+    "而且",
+    "随着",
+    "快速发展",
+    "广泛关注",
+    "进一步",
+    "有效性",
+    "可行性",
+    "具有重要意义",
+    "在当今",
+    "众所周知",
+    "不难发现",
+    "由此可见",
+    "总而言之",
+    "然而",
+    "此外",
+    "与此同时",
+    "一方面",
+    "另一方面"
+  ],
+  "generator_authors": [
+    "python-docx",
+    "un-named",
+    "python-pptx",
+    "openpyxl"
+  ],
+  "residue": [
+    "oaicite",
+    "turn0search",
+    "contentReference",
+    "utm_source=chatgpt",
+    "utm_source=claude",
+    "当然可以",
+    "如果你需要",
+    "作为一个AI"
+  ],
+  "zero_width": {
+    " ": "U+00A0 不换行空格",
+    "​": "U+200B 零宽空格",
+    "‌": "U+200C",
+    "‍": "U+200D",
+    "﻿": "U+FEFF BOM"
+  },
+  "disabled_rules": []
+}

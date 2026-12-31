@@ -65,6 +65,9 @@ def read_ooxml(path):
                 texts.append("".join(t.text or "" for t in p.iter(f"{{{ns}}}t")))
             doc_xml = z.read("word/document.xml").decode("utf-8", "ignore")
             signals["hidden_text_runs"] = doc_xml.count("<w:vanish")
+            fonts = re.findall(r'w:ascii="([^"]+)"', doc_xml)
+            from collections import Counter
+            signals["fonts"] = dict(Counter(fonts).most_common(6))
             signals["revisions"] = doc_xml.count("<w:ins ") + doc_xml.count("<w:del ")
             for part in names:
                 if re.match(r"word/(header|footer)\d*\.xml", part) or part == "word/comments.xml":
@@ -158,8 +161,9 @@ def check(path, mode="report", ignore=(), rules_path=None):
     lengths = [len(p) for p in paras]
     findings = []
 
+    disabled = set(rules.get("disabled_rules", []))
     def add(*a):
-        if a[2] not in ignore:
+        if a[2] not in ignore and a[2] not in disabled:
             findings.append(finding(*a))
 
     # ---- 硬痕迹 ----
@@ -214,6 +218,11 @@ def check(path, mode="report", ignore=(), rules_path=None):
             add("low", "style", "uniform",
                 f"段落长度变异系数 {cv:.3f}，过均匀",
                 "段落长短拉开，合并或拆分部分段落")
+    fonts = signals.get("fonts") or {}
+    if len(fonts) >= 4:
+        add("info", "style", "font_mix",
+            f"西文字体种类偏多: {fonts}",
+            "统一西文字体，数字字母不要突然变字体")
     if text.count("——") >= 5:
         add("low", "style", "emdash", f"破折号 {text.count('——')} 处",
             "破折号改逗号/句号/括号")

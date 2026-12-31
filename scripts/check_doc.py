@@ -245,6 +245,11 @@ def check(path, mode="report", ignore=(), rules_path=None):
         if text.count(ch):
             hits = [{"paragraph": i + 1, "count": t.count(ch)}
                     for i, t in enumerate(paras) if ch in t]
+            for cell in signals.get("table_cells", []):
+                if ch in cell["text"]:
+                    hits.append({"table": cell["table"], "row": cell["row"],
+                                 "column": cell["column"],
+                                 "count": cell["text"].count(ch)})
             ctx = next((t[:60] for t in paras if ch in t), None)
             if "zero_width" not in ignore and "zero_width" not in disabled:
                 findings.append(finding(

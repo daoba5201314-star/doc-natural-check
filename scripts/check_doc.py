@@ -71,8 +71,10 @@ def read_ooxml(path):
         if suffix == ".docx" and "word/document.xml" in names:
             root = ElementTree.fromstring(z.read("word/document.xml"))
             ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-            for p in root.iter(f"{{{ns}}}p"):
-                texts.append("".join(t.text or "" for t in p.iter(f"{{{ns}}}t")))
+            body = root.find(f"{{{ns}}}body")
+            for child in (body if body is not None else root):
+                if child.tag == f"{{{ns}}}p":
+                    texts.append("".join(t.text or "" for t in child.iter(f"{{{ns}}}t")))
             doc_xml = z.read("word/document.xml").decode("utf-8", "ignore")
             signals["hidden_text_runs"] = doc_xml.count("<w:vanish")
             fonts = re.findall(r'w:ascii="([^"]+)"', doc_xml)

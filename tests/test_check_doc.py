@@ -51,3 +51,32 @@ def test_category_and_confidence():
     for f in data["findings"]:
         assert f["category"] in ("verified_anomaly", "tool_trace", "quality_warning")
         assert f["confidence"] in ("low", "medium", "high")
+
+def test_broken_xml_no_crash():
+    import tempfile, os, zipfile
+    with tempfile.NamedTemporaryFile("wb", suffix=".docx", delete=False) as f:
+        name = f.name
+    with zipfile.ZipFile(name, "w") as z:
+        z.writestr("word/document.xml", "<broken")
+    try:
+        out = run("--json", name)
+        data = json.loads(out)
+        assert "findings" in data or "error" in data
+    finally:
+        os.unlink(name)
+
+def test_disabled_rules():
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump({"disabled_rules": ["zero_width", "residue"]}, f); name = f.name
+    try:
+        data = json.loads(run("--json", "--rules", name,
+                              str(ROOT/"examples/ai-ish.docx")))
+        assert all(f["code"] not in ("zero_width", "residue")
+                   for f in data["findings"])
+    finally:
+        os.unlink(name)
+
+def test_terminal_error_no_crash():
+    out = run("不存在.docx")
+    assert "错误" in out

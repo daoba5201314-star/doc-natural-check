@@ -106,34 +106,87 @@ def read_ooxml(path):
                     texts.extend(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", xml))
                     signals[part.split("/")[-1]] = True
         elif suffix == ".xlsx":
-            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml", n)]
-            formulas = values = 0
-            for s in sheets:
-                xml = z.read(s).decode("utf-8", "ignore")
-                formulas += xml.count("<f>") + xml.count("<f ")
-                values += len(re.findall(r"<v>[^<]+</v>", xml))
+            # Resolve worksheet names through workbook relationships; never infer
+            # sheetN.xml from sheet order.
+            import posixpath
+            ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\\d+\\.xml$", n)]
             signals["sheets"] = len(sheets)
-            if "xl/workbook.xml" in names:
-                wb = z.read("xl/workbook.xml").decode("utf-8", "ignore")
-                signals["hidden_sheets"] = wb.count('state="hidden"') + wb.count('state="veryHidden"')
-                signals["sheet_names"] = re.findall(r'<sheet name="([^"]+)"', wb)
-            signals["formula_cells"] = formulas
-            signals["value_cells"] = values
-            for sh in sheets:
-                xml = z.read(sh).decode("utf-8", "ignore")
+            formula_count = value_count = 0
+            error_cells = []
+            sheet_names = {}
+            workbook_part = "xl/workbook.xml"
+            rels_part = "xl/_rels/workbook.xml.rels"
+            if workbook_part in names:
+                wb_root = ElementTree.fromstring(z.read(workbook_part))
+                signals["hidden_sheets"] = sum(
+                    1 for el in wb_root.iter(f"{{{ns_main}}}sheet")
+                    if el.attrib.get("state") in ("hidden", "veryHidden"))
+                if rels_part in names:
+                    rel_root = ElementTree.fromstring(z.read(rels_part))
+                    rel_map = {
+                        rel.attrib.get("Id"): rel.attrib.get("Target")
+                        for rel in rel_root.iter(f"{{{ns_pkg}}}Relationship")
+                        if rel.attrib.get("Id") and rel.attrib.get("Target")
+                    }
+                    for sheet in wb_root.iter(f"{{{ns_main}}}sheet"):
+                        rid = sheet.attrib.get(f"{{{ns_rel}}}id")
+                        target = rel_map.get(rid)
+                        if not target:
+                            continue
+                        if target.startswith("/"):
+                            part = target.lstrip("/")
+                        else:
+                            part = posixpath.normpath(posixpath.join("xl", target))
+                        if part in names:
+                            sheet_names[part] = sheet.attrib.get("name")
+            signals["sheet_names"] = [
+                {"part": part, "name": sheet_names.get(part)}
+                for part in sheets
+            ]
+            for part in sheets:
+                root = ElementTree.fromstring(z.read(part))
+                for cell in root.iter(f"{{{ns_main}}}c"):
+                    cell_ref = cell.attrib.get("r")
+                    cell_type = cell.attrib.get("t")
+                    formula = cell.find(f"{{{ns_main}}}f")
+                    value_el = cell.find(f"{{{ns_main}}}v")
+                    if formula is not None:
+                        formula_count += 1
+                    if value_el is not None and value_el.text is not None:
+                        value_count += 1
+                    if cell_type == "e" and value_el is not None and value_el.text:
+                        item = {
+                            "part": part,
+                            "sheet": sheet_names.get(part),
+                            "cell": cell_ref,
+                            "value": value_el.text,
+                        }
+                        if formula is not None:
+                            item["formula"] = formula.text or ""
+                        error_cells.append(item)
+                # Preserve existing non-location structural signals.
+                xml = z.read(part).decode("utf-8", "ignore")
                 texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
-                signals["hidden_rows"] = signals.get("hidden_rows", 0) + xml.count('hidden="1"')
-                errs = re.findall(r'<c r="([A-Z]+\d+)"[^>]*>(?:<f[^>]*>[^<]*</f>)?<v>(#\w+[!?/]*)</v>', xml)
-                signals.setdefault("formula_error_cells", []).extend(
-                    {"part": sh, "cell": c, "value": v} for c, v in errs)
-                signals["formula_errors"] = signals.get("formula_errors", 0) + sum(
-                    xml.count(e) for e in ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?"))
+                signals["hidden_rows"] = signals.get("hidden_rows", 0) + len(
+                    re.findall(r'<row\\b[^>]*\\bhidden=["\\']1["\\']', xml))
                 signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
                 signals["conditional_formats"] = signals.get("conditional_formats", 0) + xml.count("<conditionalFormatting")
                 cols = {}
-                for ref in re.findall(r'<c r="([A-Z]+)\d+"[^>]*>(?:<f[ >])', xml):
-                    cols[ref] = cols.get(ref, 0) + 1
-                signals["formula_columns"] = cols
+                for cell in root.iter(f"{{{ns_main}}}c"):
+                    formula = cell.find(f"{{{ns_main}}}f")
+                    cell_ref = cell.attrib.get("r", "")
+                    col = re.match(r"([A-Z]+)", cell_ref)
+                    if formula is not None and col:
+                        cols[col.group(1)] = cols.get(col.group(1), 0) + 1
+                if cols:
+                    signals.setdefault("formula_columns", {}).update(cols)
+            signals["formula_cells"] = formula_count
+            signals["value_cells"] = value_count
+            signals["formula_error_cells"] = error_cells
+            signals["formula_errors"] = len(error_cells)
             if "xl/sharedStrings.xml" in names:
                 root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
                 texts.extend(t.text or "" for t in root.iter()
@@ -357,11 +410,21 @@ def check(path, mode="report", ignore=(), rules_path=None):
             f"空段落 {sig['empty_paragraphs']} 个", "用段落间距代替空段落排版")
     if sig.get("formula_errors"):
         if "formula_errors" not in ignore and "formula_errors" not in disabled:
+            items = []
+            for cell in sig.get("formula_error_cells", []):
+                loc = {"file_type": "xlsx", "part": cell.get("part"),
+                       "sheet": cell.get("sheet"), "cell": cell.get("cell")}
+                items.append({"location": loc, "value": cell.get("value"),
+                              "formula": cell.get("formula")})
+            located = sum(1 for item in items if item["location"].get("sheet")
+                          and item["location"].get("cell"))
             findings.append(finding(
                 "medium", "hard", "formula_errors",
                 f"公式错误值 {sig['formula_errors']} 处", "检查公式引用与除零",
-                {"file_type": "xlsx",
-                 "locations": sig.get("formula_error_cells", [])}))
+                {"file_type": "xlsx", "locations": [item["location"] for item in items],
+                 "match_count": len(items), "located_count": located,
+                 "location_complete": located == len(items)}))
+            findings[-1]["evidence"] = {"items": items}
     if sig.get("hidden_sheets"):
         add("low", "style", "hidden_sheets",
             f"隐藏工作表 {sig['hidden_sheets']} 个", "确认隐藏表是否应随文件交付")

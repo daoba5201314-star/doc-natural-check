@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-RULES_PATH = Path(__file__).resolve().parent.parent / "rules" / "zh_cliches.json"
+RULES_PATH = Path(__file__).resolve().parent.parent / "rules" / "default_rules.json"
 DEFAULT_RULES = {
     "cliches": ["值得注意的是", "综上所述", "不仅", "而且", "随着", "快速发展"],
     "residue": ["oaicite", "turn0search", "utm_source=chatgpt"],
@@ -31,9 +31,10 @@ MODES = {  # 套话阈值 / 段落均匀阈值：学术文容忍度高，日常�
 }
 
 
-def load_rules():
+def load_rules(path=None):
     try:
-        return {**DEFAULT_RULES, **json.loads(RULES_PATH.read_text(encoding="utf-8"))}
+        data = json.loads((path or RULES_PATH).read_text(encoding="utf-8"))
+        return {**DEFAULT_RULES, **data}
     except Exception:
         return DEFAULT_RULES
 
@@ -41,7 +42,11 @@ def load_rules():
 def read_ooxml(path):
     """返回 (正文文本, 元数据, 结构信号)。docx/xlsx/pptx 共用。"""
     meta, signals, texts = {}, {}, []
-    with zipfile.ZipFile(path) as z:
+    try:
+        zf = zipfile.ZipFile(path)
+    except Exception as exc:
+        return "", {}, {"parse_error": str(exc)}
+    with zf as z:
         names = z.namelist()
         for part in ("docProps/core.xml", "docProps/app.xml"):
             if part in names:
@@ -86,18 +91,21 @@ def read_ooxml(path):
 
 
 def finding(level, kind, rule, detail, fix):
-    return {"level": level, "kind": kind, "rule": rule,
-            "detail": detail, "fix": fix}
+    layer = {"hard": "meta/text", "style": "style"}.get(kind, kind)
+    return {"code": rule, "severity": level, "layer": layer,
+            "message": detail, "fix": fix,
+            "level": level, "kind": kind, "rule": rule, "detail": detail}
 
 
-def check(path, mode="report", ignore=()):
-    rules = load_rules()
+def check(path, mode="report", ignore=(), rules_path=None):
+    rules = load_rules(rules_path)
     cfg = MODES[mode]
     if path.suffix.lower() in (".docx", ".xlsx", ".pptx"):
         text, meta, signals = read_ooxml(path)
     else:
         text, meta, signals = path.read_text(encoding="utf-8", errors="ignore"), {}, {}
     paras = [p for p in text.split("\n") if p.strip()]
+    _parse_err = signals.get("parse_error")
     lengths = [len(p) for p in paras]
     findings = []
 
@@ -161,6 +169,9 @@ def check(path, mode="report", ignore=()):
         add("low", "style", "emdash", f"破折号 {text.count('——')} 处",
             "破折号改逗号/句号/括号")
 
+    if _parse_err:
+        add("high", "hard", "parse_error", f"文件解析异常: {_parse_err}",
+            "检查文件是否损坏或非标准 OOXML")
     hard = sum(1 for f in findings if f["kind"] == "hard")
     style = sum(1 for f in findings if f["kind"] == "style")
     return {"file": str(path), "mode": mode, "段落数": len(paras),
@@ -174,15 +185,23 @@ def main():
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--mode", choices=list(MODES), default="report")
+    ap.add_argument("--rules", type=Path, default=None)
     ap.add_argument("--strict", action="store_true", help="存在 high 级别问题时返回非 0")
     ap.add_argument("--ignore", default="",
                     help="逗号分隔的规则名，如 cliche,uniform")
     args = ap.parse_args()
     ignore = tuple(s.strip() for s in args.ignore.split(",") if s.strip())
-    for raw in args.paths:
-        report = check(Path(raw), args.mode, ignore)
-        if args.json:
-            print(json.dumps(report, ensure_ascii=False, indent=2))
+    reports = [check(Path(raw), args.mode, ignore, args.rules)
+               for raw in args.paths]
+    if args.json:
+        payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        if args.strict and any(f["level"] == "high" for r in reports for f in r["findings"]):
+            return 1
+        return 0
+    for report in reports:
+        if False:
+            pass
         else:
             print(f"== {report['file']} (mode={args.mode}) ==")
             print(f"段落 {report['段落数']} · 字数 {report['总字数']} · "

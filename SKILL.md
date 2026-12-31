@@ -1,6 +1,6 @@
 ---
 name: doc-natural-check
-description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交付前逐项排查。Use when generating or delivering Office documents for the user, or when he asks to check a document for AI traces.
+description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交付前逐项排查。Use when generating or delivering Office documents, or when asked to audit a document for AI traces.
 ---
 
 # 文档自然度检查
@@ -40,12 +40,12 @@ description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交�
 - PPT：版式有变化，配图风格不完全统一，备注不空也不过分工整
 
 ## 底线
-- 只做质量与格式的自然化检查；不 scrub 元数据冒充手写，不承诺 undetectable
+- 只做质量与格式的自然化检查；不提供洗白元数据冒充手写的方案，不承诺绕过检测
 - 禁 AI 代写的作业：本 skill 不用于把代写稿伪装成手写，改为提纲+他自己写+口头速记
 - 用户能讲清文档内容，才算交付完成
 
 ## 配套工具
-- ai-trace-cleaner（M0r11111/ai-trace-cleaner，2026-12-31审计后安装）：~/workspace/custom-skills/ai-trace-cleaner/scripts/clean_text.py，自动清零宽字符/聊天残留/utm标签/Office元数据。交付前先跑 --report-only 看报告，再决定清理范围；中文清单（半角全角空格、标题样式、文件大小）仍按本 skill 人工核。
+- 外部清洗工具为可选联动：先跑只读报告，再按需决定是否清理；中文清单（半角全角空格、标题样式、文件大小）仍按本 skill 人工核。
 
 ## 触发与不触发
 - 触发：生成/交付 Office 文档前；用户要求检查文档 AI 痕迹；用户贴出审计报告求修复。

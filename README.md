@@ -47,7 +47,7 @@ python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 
 ## 扩充规则 / Contributing
 
-套话词典、残留标记、零宽字符都在 `rules/zh_cliches.json`，欢迎 PR 扩充。提 PR 前跑 `pytest tests/ -q`。
+套话词典、残留标记、零宽字符都在 `rules/default_rules.json`，欢迎 PR 扩充。提 PR 前跑 `pytest tests/ -q`。
 
 ## License
 

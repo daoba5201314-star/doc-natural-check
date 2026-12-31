@@ -81,6 +81,11 @@ def read_ooxml(path):
             signals["empty_paragraphs"] = doc_xml.count("<w:p/>") + doc_xml.count("<w:p></w:p>")
             signals["tables"] = doc_xml.count("<w:tbl>")
             signals["comments_part"] = "word/comments.xml" in names
+            levels = [int(re.search(r"\d", h).group()) for h in styles]
+            signals["heading_skips"] = sum(
+                1 for a, b in zip(levels, levels[1:]) if b - a > 1)
+            signals["line_spacing_rules"] = len(re.findall(r"<w:spacing ", doc_xml))
+            signals["first_line_indents"] = doc_xml.count("w:firstLine")
             signals["revisions"] = doc_xml.count("<w:ins ") + doc_xml.count("<w:del ")
             for part in names:
                 if re.match(r"word/(header|footer)\d*\.xml", part) or part == "word/comments.xml":
@@ -108,6 +113,10 @@ def read_ooxml(path):
                     xml.count(e) for e in ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?"))
                 signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
                 signals["conditional_formats"] = signals.get("conditional_formats", 0) + xml.count("<conditionalFormatting")
+                cols = {}
+                for ref in re.findall(r'<c r="([A-Z]+)\d+"[^>]*>(?:<f[ >])', xml):
+                    cols[ref] = cols.get(ref, 0) + 1
+                signals["formula_columns"] = cols
             if "xl/sharedStrings.xml" in names:
                 root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
                 texts.extend(t.text or "" for t in root.iter()
@@ -144,6 +153,15 @@ def read_ooxml(path):
                 m = re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', pres)
                 if m:
                     signals["slide_size_emu"] = [int(m.group(1)), int(m.group(2))]
+            off = 0
+            size = signals.get("slide_size_emu")
+            if size:
+                for sl in slides:
+                    xml = z.read(sl).decode("utf-8", "ignore")
+                    for x, y in re.findall(r'<a:off x="(\d+)" y="(\d+)"', xml):
+                        if int(x) > size[0] or int(y) > size[1]:
+                            off += 1
+            signals["shapes_off_slide"] = off
             signals["external_links"] = sum(
                 z.read(n).decode("utf-8", "ignore").count('TargetMode="External"')
                 for n in names if n.endswith(".rels"))

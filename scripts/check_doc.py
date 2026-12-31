@@ -171,7 +171,7 @@ def read_ooxml(path):
                 xml = z.read(part).decode("utf-8", "ignore")
                 texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
                 signals["hidden_rows"] = signals.get("hidden_rows", 0) + len(
-                    re.findall(r'<row\\b[^>]*\\bhidden=["\\']1["\\']', xml))
+                    re.findall(r"<row\b[^>]*\bhidden=['\"]1['\"]", xml))
                 signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
                 signals["conditional_formats"] = signals.get("conditional_formats", 0) + xml.count("<conditionalFormatting")
                 cols = {}

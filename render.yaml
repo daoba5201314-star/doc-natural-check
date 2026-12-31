@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: doc-natural-check-api
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements-api.txt
+    startCommand: uvicorn api.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: DOC_NATURAL_CHECK_API_TOKEN
+        sync: false

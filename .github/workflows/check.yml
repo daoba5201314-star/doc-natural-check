@@ -16,7 +16,21 @@ jobs:
           python examples/make_example.py
           python scripts/check_doc.py examples/ai-ish.docx
           python scripts/check_doc.py --json --mode academic examples/ai-ish.docx
-      - name: Unit tests
+      - name: Core unit tests
         run: |
           pip install pytest
-          pytest tests/ -q
+          pytest tests/test_check_doc.py -q
+
+  api-test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install API test dependencies
+        run: |
+          pip install -r requirements-api.txt
+          pip install pytest httpx
+      - name: Test hosted API
+        run: pytest tests/test_api.py -q

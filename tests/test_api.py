@@ -1,0 +1,96 @@
+import io
+import os
+import zipfile
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from fastapi.testclient import TestClient
+
+from api import app as api_module
+
+
+client = TestClient(api_module.app)
+TOKEN = "test-token"
+
+
+def test_health_and_capabilities_are_public():
+    assert client.get("/healthz").json()["status"] == "ok"
+    data = client.get("/v1/capabilities").json()
+    assert ".docx" in data["supported_extensions"]
+    assert data["max_upload_bytes"] == 20 * 1024 * 1024
+
+
+def test_audit_requires_configured_bearer_token(monkeypatch):
+    monkeypatch.delenv("DOC_NATURAL_CHECK_API_TOKEN", raising=False)
+    response = client.post(
+        "/v1/audits",
+        files={"file": ("sample.txt", b"hello", "text/plain")},
+    )
+    assert response.status_code == 503
+
+    monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
+    response = client.post(
+        "/v1/audits",
+        files={"file": ("sample.txt", b"hello", "text/plain")},
+    )
+    assert response.status_code == 401
+
+
+def test_upload_audits_and_deletes_temporary_file(monkeypatch):
+    monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
+    observed = {}
+
+    def fake_audit(path, mode, ignore, rules_path):
+        observed["path"] = str(path)
+        observed["exists_during_audit"] = path.exists()
+        return {"file": str(path), "findings": [], "score": {"overall": 99}}
+
+    monkeypatch.setattr(api_module, "audit_file", fake_audit)
+    response = client.post(
+        "/v1/audits?mode=academic",
+        headers={"Authorization": "Bearer " + TOKEN},
+        files={"file": ("../student.txt", b"document body", "text/plain")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["filename"] == "student.txt"
+    assert data["report"]["file"] == "student.txt"
+    assert data["report"]["score"]["overall"] == 99
+    assert observed["exists_during_audit"] is True
+    assert not os.path.exists(observed["path"])
+
+
+def test_rejects_unsupported_extension(monkeypatch):
+    monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
+    response = client.post(
+        "/v1/audits",
+        headers={"Authorization": "Bearer " + TOKEN},
+        files={"file": ("sample.pdf", b"%PDF", "application/pdf")},
+    )
+    assert response.status_code == 415
+
+
+def test_rejects_invalid_ooxml_container(monkeypatch):
+    monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("not-a-docx.txt", "not an Office document")
+    response = client.post(
+        "/v1/audits",
+        headers={"Authorization": "Bearer " + TOKEN},
+        files={"file": ("sample.docx", buffer.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+    assert response.status_code == 422
+
+
+def test_rejects_invalid_mode(monkeypatch):
+    monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
+    response = client.post(
+        "/v1/audits?mode=invalid",
+        headers={"Authorization": "Bearer " + TOKEN},
+        files={"file": ("sample.txt", b"hello", "text/plain")},
+    )
+    assert response.status_code == 422

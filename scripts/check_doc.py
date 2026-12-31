@@ -262,6 +262,33 @@ def check(path, mode="report", ignore=(), rules_path=None):
             add("low", "style", "uniform",
                 f"段落长度变异系数 {cv:.3f}，过均匀",
                 "段落长短拉开，合并或拆分部分段落")
+    sig = signals
+    if sig.get("hidden_text_runs"):
+        add("medium", "hard", "hidden_text",
+            f"隐藏文字 {sig['hidden_text_runs']} 处", "确认是否为误设，交付前清理隐藏内容")
+    if sig.get("heading_skips"):
+        add("low", "style", "heading_skip",
+            f"标题跳级 {sig['heading_skips']} 处", "标题层级逐级使用")
+    if sig.get("revisions"):
+        add("medium", "hard", "revisions",
+            f"未接受的修订 {sig['revisions']} 处", "交付前接受或拒绝全部修订")
+    if sig.get("comments_part"):
+        add("low", "style", "comments_left", "文档含批注", "交付前确认批注是否需保留")
+    if sig.get("empty_paragraphs", 0) >= 5:
+        add("low", "style", "empty_paragraphs",
+            f"空段落 {sig['empty_paragraphs']} 个", "用段落间距代替空段落排版")
+    if sig.get("formula_errors"):
+        add("medium", "hard", "formula_errors",
+            f"公式错误值 {sig['formula_errors']} 处", "检查公式引用与除零")
+    if sig.get("hidden_sheets"):
+        add("low", "style", "hidden_sheets",
+            f"隐藏工作表 {sig['hidden_sheets']} 个", "确认隐藏表是否应随文件交付")
+    if sig.get("hidden_slides"):
+        add("low", "style", "hidden_slides",
+            f"隐藏幻灯片 {sig['hidden_slides']} 页", "确认隐藏页是否应随文件交付")
+    if sig.get("shapes_off_slide"):
+        add("low", "style", "shapes_off_slide",
+            f"形状超出页面 {sig['shapes_off_slide']} 个", "检查元素位置是否越界")
     fonts = signals.get("fonts") or {}
     if len(fonts) >= 4:
         add("info", "style", "font_mix",

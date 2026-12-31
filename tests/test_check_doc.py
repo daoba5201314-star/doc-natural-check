@@ -197,3 +197,36 @@ def test_docx_evidence_real_context():
         f = _zw_finding(name)
         assert "实施方案" in f["evidence"]["context"]
     finally: os.unlink(name)
+
+def test_docx_body_and_table_both():
+    import os
+    name = _docx(f"<w:p><w:r><w:t>正文{ZW}</w:t></w:r></w:p>"
+                 f"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格{ZW}</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+    try:
+        f = _zw_finding(name)
+        locs = f["location"]["locations"]
+        assert any("paragraph" in l for l in locs)
+        assert any(l.get("table") == 1 for l in locs)
+    finally: os.unlink(name)
+
+def test_docx_no_zw_no_finding():
+    import os
+    name = _docx("<w:p><w:r><w:t>干净段落</w:t></w:r></w:p>")
+    try:
+        data = json.loads(run("--json", name))
+        assert all(f["code"] != "zero_width" for f in data["findings"])
+    finally: os.unlink(name)
+
+def test_txt_line_location():
+    import tempfile, os
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as fh:
+        fh.write(f"第一行\n第二{ZW}行\n"); name = fh.name
+    try:
+        f = _zw_finding(name)
+        assert f["location"]["file_type"] == "txt"
+    finally: os.unlink(name)
+
+def test_location_null_when_unknown():
+    data = json.loads(run("--json", str(ROOT/"examples/ai-ish.docx")))
+    residue = [f for f in data["findings"] if f["code"] == "residue"]
+    assert all(f["location"] is None for f in residue)

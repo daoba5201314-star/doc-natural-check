@@ -106,34 +106,87 @@ def read_ooxml(path):
                     texts.extend(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", xml))
                     signals[part.split("/")[-1]] = True
         elif suffix == ".xlsx":
-            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml", n)]
-            formulas = values = 0
-            for s in sheets:
-                xml = z.read(s).decode("utf-8", "ignore")
-                formulas += xml.count("<f>") + xml.count("<f ")
-                values += len(re.findall(r"<v>[^<]+</v>", xml))
+            # Resolve worksheet names through workbook relationships; never infer
+            # sheetN.xml from sheet order.
+            import posixpath
+            ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
             signals["sheets"] = len(sheets)
-            if "xl/workbook.xml" in names:
-                wb = z.read("xl/workbook.xml").decode("utf-8", "ignore")
-                signals["hidden_sheets"] = wb.count('state="hidden"') + wb.count('state="veryHidden"')
-                signals["sheet_names"] = re.findall(r'<sheet name="([^"]+)"', wb)
-            signals["formula_cells"] = formulas
-            signals["value_cells"] = values
-            for sh in sheets:
-                xml = z.read(sh).decode("utf-8", "ignore")
+            formula_count = value_count = 0
+            error_cells = []
+            sheet_names = {}
+            workbook_part = "xl/workbook.xml"
+            rels_part = "xl/_rels/workbook.xml.rels"
+            if workbook_part in names:
+                wb_root = ElementTree.fromstring(z.read(workbook_part))
+                signals["hidden_sheets"] = sum(
+                    1 for el in wb_root.iter(f"{{{ns_main}}}sheet")
+                    if el.attrib.get("state") in ("hidden", "veryHidden"))
+                if rels_part in names:
+                    rel_root = ElementTree.fromstring(z.read(rels_part))
+                    rel_map = {
+                        rel.attrib.get("Id"): rel.attrib.get("Target")
+                        for rel in rel_root.iter(f"{{{ns_pkg}}}Relationship")
+                        if rel.attrib.get("Id") and rel.attrib.get("Target")
+                    }
+                    for sheet in wb_root.iter(f"{{{ns_main}}}sheet"):
+                        rid = sheet.attrib.get(f"{{{ns_rel}}}id")
+                        target = rel_map.get(rid)
+                        if not target:
+                            continue
+                        if target.startswith("/"):
+                            part = target.lstrip("/")
+                        else:
+                            part = posixpath.normpath(posixpath.join("xl", target))
+                        if part in names:
+                            sheet_names[part] = sheet.attrib.get("name")
+            signals["sheet_names"] = [
+                {"part": part, "name": sheet_names.get(part)}
+                for part in sheets
+            ]
+            for part in sheets:
+                root = ElementTree.fromstring(z.read(part))
+                for cell in root.iter(f"{{{ns_main}}}c"):
+                    cell_ref = cell.attrib.get("r")
+                    cell_type = cell.attrib.get("t")
+                    formula = cell.find(f"{{{ns_main}}}f")
+                    value_el = cell.find(f"{{{ns_main}}}v")
+                    if formula is not None:
+                        formula_count += 1
+                    if value_el is not None and value_el.text is not None:
+                        value_count += 1
+                    if cell_type == "e" and value_el is not None and value_el.text:
+                        item = {
+                            "part": part,
+                            "sheet": sheet_names.get(part),
+                            "cell": cell_ref,
+                            "value": value_el.text,
+                        }
+                        if formula is not None:
+                            item["formula"] = formula.text or ""
+                        error_cells.append(item)
+                # Preserve existing non-location structural signals.
+                xml = z.read(part).decode("utf-8", "ignore")
                 texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
-                signals["hidden_rows"] = signals.get("hidden_rows", 0) + xml.count('hidden="1"')
-                errs = re.findall(r'<c r="([A-Z]+\d+)"[^>]*>(?:<f[^>]*>[^<]*</f>)?<v>(#\w+[!?/]*)</v>', xml)
-                signals.setdefault("formula_error_cells", []).extend(
-                    {"part": sh, "cell": c, "value": v} for c, v in errs)
-                signals["formula_errors"] = signals.get("formula_errors", 0) + sum(
-                    xml.count(e) for e in ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?"))
+                signals["hidden_rows"] = signals.get("hidden_rows", 0) + len(
+                    re.findall(r"<row\b[^>]*\bhidden=['\"]1['\"]", xml))
                 signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
                 signals["conditional_formats"] = signals.get("conditional_formats", 0) + xml.count("<conditionalFormatting")
                 cols = {}
-                for ref in re.findall(r'<c r="([A-Z]+)\d+"[^>]*>(?:<f[ >])', xml):
-                    cols[ref] = cols.get(ref, 0) + 1
-                signals["formula_columns"] = cols
+                for cell in root.iter(f"{{{ns_main}}}c"):
+                    formula = cell.find(f"{{{ns_main}}}f")
+                    cell_ref = cell.attrib.get("r", "")
+                    col = re.match(r"([A-Z]+)", cell_ref)
+                    if formula is not None and col:
+                        cols[col.group(1)] = cols.get(col.group(1), 0) + 1
+                if cols:
+                    signals.setdefault("formula_columns", {}).update(cols)
+            signals["formula_cells"] = formula_count
+            signals["value_cells"] = value_count
+            signals["formula_error_cells"] = error_cells
+            signals["formula_errors"] = len(error_cells)
             if "xl/sharedStrings.xml" in names:
                 root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
                 texts.extend(t.text or "" for t in root.iter()
@@ -357,11 +410,21 @@ def check(path, mode="report", ignore=(), rules_path=None):
             f"空段落 {sig['empty_paragraphs']} 个", "用段落间距代替空段落排版")
     if sig.get("formula_errors"):
         if "formula_errors" not in ignore and "formula_errors" not in disabled:
+            items = []
+            for cell in sig.get("formula_error_cells", []):
+                loc = {"file_type": "xlsx", "part": cell.get("part"),
+                       "sheet": cell.get("sheet"), "cell": cell.get("cell")}
+                items.append({"location": loc, "value": cell.get("value"),
+                              "formula": cell.get("formula")})
+            located = sum(1 for item in items if item["location"].get("sheet")
+                          and item["location"].get("cell"))
             findings.append(finding(
                 "medium", "hard", "formula_errors",
                 f"公式错误值 {sig['formula_errors']} 处", "检查公式引用与除零",
-                {"file_type": "xlsx",
-                 "locations": sig.get("formula_error_cells", [])}))
+                {"file_type": "xlsx", "locations": [item["location"] for item in items],
+                 "match_count": len(items), "located_count": located,
+                 "location_complete": located == len(items)}))
+            findings[-1]["evidence"] = {"items": items}
     if sig.get("hidden_sheets"):
         add("low", "style", "hidden_sheets",
             f"隐藏工作表 {sig['hidden_sheets']} 个", "确认隐藏表是否应随文件交付")
@@ -390,14 +453,97 @@ def check(path, mode="report", ignore=(), rules_path=None):
             "检查文件是否损坏或非标准 OOXML")
     hard = sum(1 for f in findings if f["kind"] == "hard")
     style = sum(1 for f in findings if f["kind"] == "style")
-    return {"file": str(path), "mode": mode, "段落数": len(paras),
-            "总字数": len(text.replace("\n", "")), "文档属性": meta,
-            "结构信号": signals, "硬痕迹数": hard, "风格提示数": style,
-            "分类统计": {c: sum(1 for f in findings if f["category"] == c)
-                         for c in ("verified_anomaly", "tool_trace",
-                                   "quality_warning")},
-            "findings": findings}
+    result = {"file": str(path), "mode": mode, "段落数": len(paras),
+              "总字数": len(text.replace("\n", "")), "文档属性": meta,
+              "结构信号": signals, "硬痕迹数": hard, "风格提示数": style,
+              "分类统计": {c: sum(1 for f in findings if f["category"] == c)
+                           for c in ("verified_anomaly", "tool_trace",
+                                     "quality_warning")},
+              "findings": findings}
+    result["score"] = quality_score(result)
+    return result
 
+
+def quality_score(report):
+    """Four-dimension rule-based quality score; not an AI-authorship probability."""
+    findings = report.get("findings", [])
+    groups = {
+        "document_integrity": {"parse_error": 30, "revisions": 12, "hidden_text": 10, "comments_left": 4},
+        "traceability": {"generator_author": 10, "generator_note": 8, "template_date": 5, "zero_edit_time": 5, "residue": 12},
+        "structure": {"formula_errors": 12, "hidden_sheets": 5, "hidden_slides": 5, "shapes_off_slide": 4, "empty_paragraphs": 3, "hardcoded_values": 2, "uniform_layout": 2, "heading_skip": 2},
+        "writing_quality": {"zero_width": 10, "space_mix": 5, "cliche": 3, "uniform": 3, "emdash": 2, "font_mix": 2},
+    }
+    dimensions = {}
+    for name, penalties in groups.items():
+        deductions = []
+        for item in findings:
+            code = item.get("code") or item.get("rule")
+            if code in penalties:
+                count = (item.get("location") or {}).get("match_count", 1)
+                points = min(penalties[code] * max(1, min(count, 3)), 25)
+                deductions.append({"rule": code, "points": points,
+                                   "reason": item.get("message") or item.get("detail")})
+        dimensions[name] = {"score": max(0, 100 - sum(x["points"] for x in deductions)),
+                            "deductions": deductions}
+    overall = round(sum(x["score"] for x in dimensions.values()) / len(dimensions))
+    return {"overall": overall, "dimensions": dimensions,
+            "method": "固定规则扣分，非 AI 生成概率；仅供质量复核参考"}
+
+
+def render_html(reports, title="文档质量审计报告"):
+    import html
+    rows = []
+    for report in reports:
+        name = html.escape(str(report.get("file", "")))
+        if report.get("error"):
+            rows.append("<section><h2>" + name + "</h2><p class='bad'>" +
+                        html.escape(str(report["error"])) + "</p></section>")
+            continue
+        score = report.get("score") or quality_score(report)
+        dims = "".join("<li>" + html.escape(k) + "：" + str(v["score"]) +
+                       "/100</li>" for k, v in score["dimensions"].items())
+        findings = "".join("<tr><td>" + html.escape(str(x.get("severity", x.get("level", "")))) +
+            "</td><td>" + html.escape(str(x.get("message", x.get("detail", "")))) +
+            "</td><td>" + html.escape(str(x.get("location") or "未定位")) +
+            "</td><td>" + html.escape(str(x.get("fix", ""))) + "</td></tr>"
+            for x in report.get("findings", []))
+        rows.append("<section><h2>" + name + "</h2><p class='score'>综合评分：" +
+            str(score["overall"]) + "/100</p><ul>" + dims + "</ul><table><thead><tr>" +
+            "<th>级别</th><th>问题与证据位置</th><th>位置</th><th>建议</th></tr></thead><tbody>" +
+            findings + "</tbody></table></section>")
+    return """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>""" + html.escape(title) + """</title><style>
+body{font:15px/1.65 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 18px;color:#222}
+section{border:1px solid #ddd;border-radius:10px;padding:18px;margin:18px 0}
+.score{font-size:1.3em;font-weight:bold}table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border:1px solid #ddd;padding:8px;text-align:left;vertical-align:top}th{background:#f4f4f4}
+.bad{color:#a22}li{margin:4px 0}</style><h1>""" + html.escape(title) + "</h1>" + "".join(rows) + "</html>"
+
+
+def compare_reports(current, previous):
+    """Compare current audit results with an earlier JSON report."""
+    def normalize(payload):
+        if isinstance(payload, dict) and "findings" in payload:
+            return [payload]
+        if isinstance(payload, dict):
+            return [v for v in payload.values() if isinstance(v, dict) and "findings" in v]
+        return []
+    old = normalize(previous)
+    new = normalize(current)
+    def index(items):
+        return {str(x.get("file")): x for x in items}
+    oi, ni = index(old), index(new)
+    result = {}
+    for name in sorted(set(oi) | set(ni)):
+        before, after = oi.get(name), ni.get(name)
+        old_rules = {x.get("code") or x.get("rule") for x in (before or {}).get("findings", [])}
+        new_rules = {x.get("code") or x.get("rule") for x in (after or {}).get("findings", [])}
+        result[name] = {"status": "new" if before is None else ("removed" if after is None else "compared"),
+                        "added_rules": sorted(str(x) for x in new_rules - old_rules),
+                        "resolved_rules": sorted(str(x) for x in old_rules - new_rules),
+                        "score_before": (before or {}).get("score", {}).get("overall"),
+                        "score_after": (after or {}).get("score", {}).get("overall")}
+    return result
 
 def main():
     ap = argparse.ArgumentParser(description="中文文档自然度检查（只读审计）")
@@ -406,23 +552,35 @@ def main():
     ap.add_argument("--mode", choices=list(MODES), default="report")
     ap.add_argument("--rules", type=Path, default=None)
     ap.add_argument("--strict", action="store_true", help="存在 high 级别问题时返回非 0")
-    ap.add_argument("--ignore", default="",
-                    help="逗号分隔的规则名，如 cliche,uniform")
+    ap.add_argument("--ignore", default="", help="逗号分隔的规则名，如 cliche,uniform")
+    ap.add_argument("--recursive", action="store_true", help="目录递归扫描支持的文档")
+    ap.add_argument("--html", action="store_true", help="生成独立 HTML 报告")
+    ap.add_argument("--out-dir", type=Path, default=Path("audit-reports"), help="报告输出目录")
+    ap.add_argument("--compare", type=Path, default=None, help="与此前导出的 JSON 报告比较")
     args = ap.parse_args()
     ignore = tuple(s.strip() for s in args.ignore.split(",") if s.strip())
-    reports = []
+    supported = {".docx", ".xlsx", ".pptx", ".txt", ".md"}
+    paths = []
     for raw in args.paths:
-        path = Path(raw)
+        candidate = Path(raw)
+        if candidate.is_dir():
+            if args.recursive:
+                paths.extend(p for p in candidate.rglob("*") if p.is_file() and p.suffix.lower() in supported)
+            else:
+                paths.extend(p for p in candidate.iterdir() if p.is_file() and p.suffix.lower() in supported)
+        else:
+            paths.append(candidate)
+    reports = []
+    for path in paths:
+        raw = str(path)
         if not path.exists():
             reports.append({"file": raw, "error": "文件不存在", "findings": []})
             continue
-        if path.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".txt", ".md"):
-            reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
-                            "findings": []})
+        if path.suffix.lower() not in supported:
+            reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}", "findings": []})
             continue
         if path.stat().st_size > 200 * 1024 * 1024:
-            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
-                            "findings": []})
+            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽", "findings": []})
             continue
         try:
             reports.append(check(path, args.mode, ignore, args.rules))
@@ -430,34 +588,42 @@ def main():
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
         except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-            reports.append({"file": raw, "error": f"读取失败: {exc}",
-                            "findings": []})
+            reports.append({"file": raw, "error": f"读取失败: {exc}", "findings": []})
+    payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
+    if args.json or args.html or args.compare:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        json_path = args.out_dir / "audit-report.json"
+        json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        if args.html:
+            (args.out_dir / "audit-report.html").write_text(render_html(reports), encoding="utf-8")
+        if args.compare:
+            previous = json.loads(args.compare.read_text(encoding="utf-8"))
+            comparison = compare_reports(payload, previous)
+            (args.out_dir / "audit-comparison.json").write_text(
+                json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8")
+            if not args.json:
+                print(json.dumps(comparison, ensure_ascii=False, indent=2))
     if args.json:
-        payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
-        if args.strict and any(f["level"] == "high" for r in reports for f in r["findings"]):
+        if args.strict and any(f.get("level") == "high" for r in reports for f in r.get("findings", [])):
             return 1
         return 0
     for report in reports:
-        if False:
-            pass
-        else:
-            print(f"== {report['file']} (mode={args.mode}) ==")
-            if "error" in report:
-                print(f"错误: {report['error']}")
-                continue
-            print(f"段落 {report['段落数']} · 字数 {report['总字数']} · "
-                  f"硬痕迹 {report['硬痕迹数']} · 风格提示 {report['风格提示数']}")
-            for f in report["findings"]:
-                print(f"[{f['level']}] {f['detail']}")
-                if f.get("location"):
-                    print(f"    位置: {f['location']}")
-                print(
-                      f"    修复: {f['fix']}")
-            if not report["findings"]:
-                print("未发现明显痕迹。")
-        if args.strict and any(f["level"] == "high" for f in report["findings"]):
-            return 1
+        print(f"== {report['file']} (mode={args.mode}) ==")
+        if "error" in report:
+            print(f"错误: {report['error']}")
+            continue
+        print(f"综合评分 {report['score']['overall']}/100 · 段落 {report['段落数']} · "
+              f"字数 {report['总字数']} · 硬痕迹 {report['硬痕迹数']} · 风格提示 {report['风格提示数']}")
+        for f in report["findings"]:
+            print(f"[{f['level']}] {f['detail']}")
+            if f.get("location"):
+                print(f"    位置: {f['location']}")
+            print(f"    修复: {f['fix']}")
+        if not report["findings"]:
+            print("未发现明显痕迹。")
+    if args.strict and any(f.get("level") == "high" for r in reports for f in r.get("findings", [])):
+        return 1
     return 0
 
 

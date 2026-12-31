@@ -93,8 +93,9 @@ def _zip(suffix, parts):
 def test_xlsx_formula_error_and_hidden_sheet():
     import os
     name = _zip(".xlsx", {
-        "xl/workbook.xml": '<workbook><sheets><sheet name="a" state="hidden"/></sheets></workbook>',
-        "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c r="A1"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData></worksheet>'})
+        "xl/workbook.xml": '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" state="hidden" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="worksheet"/></Relationships>',
+        "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData></worksheet>'})
     try:
         data = json.loads(run("--json", name))
         codes = [f["code"] for f in data["findings"]]
@@ -261,3 +262,149 @@ def test_table_cell_beyond_80_chars():
         assert f["location"]["match_count"] == 1
         assert ZW in f["evidence"]["items"][0]["context"]
     finally: os.unlink(name)
+
+
+def test_xlsx_error_locations_follow_relationships_not_sheet_order():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    name = _zip(".xlsx", {
+        "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{rel}"><sheets>'
+            '<sheet name="Summary" r:id="rId2"/><sheet name="Raw Data" r:id="rId1"/>'
+            '</sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{pkg}">'
+            '<Relationship Id="rId1" Target="worksheets/sheet2.xml" Type="worksheet"/>'
+            '<Relationship Id="rId2" Target="worksheets/sheet1.xml" Type="worksheet"/>'
+            '</Relationships>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="B12" t="e"><f>1/0</f><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>',
+        "xl/worksheets/sheet2.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="C7" t="e"><f>A1+1</f><v>#VALUE!</v></c>'
+            '<c r="D8" t="str"><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        f = next(x for x in data["findings"] if x["code"] == "formula_errors")
+        items = f["evidence"]["items"]
+        assert len(items) == 2
+        assert {(x["location"]["sheet"], x["location"]["cell"], x["value"])
+                for x in items} == {
+                    ("Summary", "B12", "#DIV/0!"),
+                    ("Raw Data", "C7", "#VALUE!")}
+        assert items[0]["formula"] == "1/0"
+        assert f["location"]["match_count"] == 2
+        assert f["location"]["located_count"] == 2
+        assert f["location"]["location_complete"] is True
+    finally:
+        os.unlink(name)
+
+
+def test_xlsx_error_without_relationship_does_not_guess_sheet_name():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    name = _zip(".xlsx", {
+        "xl/workbook.xml": f'<workbook xmlns="{main}"><sheets>'
+            '<sheet name="DefinitelyNotSheet1"/></sheets></workbook>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="A1" t="e"><v>#REF!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        f = next(x for x in data["findings"] if x["code"] == "formula_errors")
+        assert f["location"]["match_count"] == 1
+        assert f["location"]["located_count"] == 0
+        assert f["location"]["location_complete"] is False
+        assert f["evidence"]["items"][0]["location"]["sheet"] is None
+    finally:
+        os.unlink(name)
+
+
+def test_xlsx_no_error_cell_means_no_formula_error_finding():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    name = _zip(".xlsx", {
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="A1" t="str"><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        assert all(x["code"] != "formula_errors" for x in data["findings"])
+    finally:
+        os.unlink(name)
+
+
+def test_quality_score_has_four_dimensions():
+    data = json.loads(run("--json", str(ROOT/"examples/ai-ish.txt")))
+    assert 0 <= data["score"]["overall"] <= 100
+    assert set(data["score"]["dimensions"]) == {
+        "document_integrity", "traceability", "structure", "writing_quality"
+    }
+    assert "method" in data["score"]
+
+
+def test_html_report_is_created_and_escaped(tmp_path):
+    import subprocess, sys
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--html", "--out-dir", str(out),
+                    str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    report = (out / "audit-report.html").read_text(encoding="utf-8")
+    assert "<!doctype html>" in report
+    assert "综合评分" in report
+    assert "writing_quality" in report
+
+
+def test_recursive_directory_audit(tmp_path):
+    import subprocess, sys
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (tmp_path / "one.txt").write_text("第一份文档内容。", encoding="utf-8")
+    (nested / "two.md").write_text("第二份文档内容。", encoding="utf-8")
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--json", "--recursive", "--out-dir", str(out),
+                    str(tmp_path)], check=True, capture_output=True, text=True)
+    data = json.loads((out / "audit-report.json").read_text(encoding="utf-8"))
+    assert str(tmp_path / "one.txt") in data
+    assert str(nested / "two.md") in data
+
+
+def test_json_report_comparison(tmp_path):
+    import subprocess, sys
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({
+        "file": "sample.txt", "findings": [{"code": "cliche"}],
+        "score": {"overall": 80}
+    }), encoding="utf-8")
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--json", "--compare", str(previous), "--out-dir", str(out),
+                    str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    comparison = json.loads((out / "audit-comparison.json").read_text(encoding="utf-8"))
+    assert isinstance(comparison, dict)
+
+
+def test_json_compare_keeps_stdout_valid_json(tmp_path):
+    import subprocess, sys
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({
+        "file": "old.txt", "findings": [], "score": {"overall": 90}
+    }), encoding="utf-8")
+    out = tmp_path / "reports"
+    result = subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+        "--json", "--compare", str(previous), "--out-dir", str(out),
+        str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    parsed = json.loads(result.stdout)
+    assert "findings" in parsed
+    assert (out / "audit-comparison.json").exists()
+
+
+def test_plain_audit_does_not_create_report_directory(tmp_path):
+    import subprocess, sys
+    out = tmp_path / "unused-reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+        "--out-dir", str(out), str(ROOT/"examples/ai-ish.txt")],
+        check=True, capture_output=True, text=True)
+    assert not out.exists()

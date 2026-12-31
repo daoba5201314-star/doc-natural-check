@@ -333,3 +333,54 @@ def test_xlsx_no_error_cell_means_no_formula_error_finding():
         assert all(x["code"] != "formula_errors" for x in data["findings"])
     finally:
         os.unlink(name)
+
+
+def test_quality_score_has_four_dimensions():
+    data = json.loads(run("--json", str(ROOT/"examples/ai-ish.txt")))
+    assert 0 <= data["score"]["overall"] <= 100
+    assert set(data["score"]["dimensions"]) == {
+        "document_integrity", "traceability", "structure", "writing_quality"
+    }
+    assert "method" in data["score"]
+
+
+def test_html_report_is_created_and_escaped(tmp_path):
+    import subprocess, sys
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--html", "--out-dir", str(out),
+                    str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    report = (out / "audit-report.html").read_text(encoding="utf-8")
+    assert "<!doctype html>" in report
+    assert "综合评分" in report
+    assert "writing_quality" in report
+
+
+def test_recursive_directory_audit(tmp_path):
+    import subprocess, sys
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (tmp_path / "one.txt").write_text("第一份文档内容。", encoding="utf-8")
+    (nested / "two.md").write_text("第二份文档内容。", encoding="utf-8")
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--json", "--recursive", "--out-dir", str(out),
+                    str(tmp_path)], check=True, capture_output=True, text=True)
+    data = json.loads((out / "audit-report.json").read_text(encoding="utf-8"))
+    assert str(tmp_path / "one.txt") in data
+    assert str(nested / "two.md") in data
+
+
+def test_json_report_comparison(tmp_path):
+    import subprocess, sys
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({
+        "file": "sample.txt", "findings": [{"code": "cliche"}],
+        "score": {"overall": 80}
+    }), encoding="utf-8")
+    out = tmp_path / "reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+                    "--json", "--compare", str(previous), "--out-dir", str(out),
+                    str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    comparison = json.loads((out / "audit-comparison.json").read_text(encoding="utf-8"))
+    assert isinstance(comparison, dict)

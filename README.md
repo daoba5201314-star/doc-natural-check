@@ -49,6 +49,23 @@ else:
 
 `audit_file(path, mode="report", ignore=(), rules_path=None)` 接收本地文件路径并返回结构化字典。它只读取文件，不修改源文件；缺失文件、不支持的格式、超大文件和读取错误会返回包含 `error` 的结果。非法模式或自定义规则文件配置错误会抛出 `ValueError`。该接口与 CLI 共用同一个审计入口。
 
+### 云端 HTTP API 与远程 MCP（预览）
+
+项目已提供可部署的 HTTP API 和 Streamable HTTP MCP 适配层。MCP 工具名为 `audit_document`，可将文档内容交给同一套只读审计核心处理。
+
+当前状态：
+- 代码已合并，CI 包含 API、MCP 协议和真实本地 HTTP 往返测试。
+- Render 新加坡免费部署 Blueprint 已准备，但服务尚未公开部署。
+- 当前 MCP 使用 Bearer Token 和 Base64 文件内容桥接；平台必须支持远程 MCP、自定义 Header，并能读取上传附件的二进制内容。
+- 共享令牌仅适合受控测试，不是面向公众的个人账户授权方案。
+- 尚未提供可直接使用的公网 MCP 地址，也没有承诺所有 AI 平台都支持一键安装。
+
+部署和平台能力说明：
+- [HTTP API 与 MCP 部署说明](docs/HTTP_API.md)
+- [AI Agent 平台兼容说明](docs/PLATFORM_COMPATIBILITY.md)
+
+普通用户不需要安装 Python 或 Node.js；但在维护者完成云端部署、公开服务地址并提供安全授权前，不能直接使用远程服务。
+
 ### 评分、报告与批量审计
 
 ```bash

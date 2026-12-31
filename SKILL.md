@@ -46,3 +46,14 @@ description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交�
 
 ## 配套工具
 - ai-trace-cleaner（M0r11111/ai-trace-cleaner，2026-12-31审计后安装）：~/workspace/custom-skills/ai-trace-cleaner/scripts/clean_text.py，自动清零宽字符/聊天残留/utm标签/Office元数据。交付前先跑 --report-only 看报告，再决定清理范围；中文清单（半角全角空格、标题样式、文件大小）仍按本 skill 人工核。
+
+## 触发与不触发
+- 触发：生成/交付 Office 文档前；用户要求检查文档 AI 痕迹；用户贴出审计报告求修复。
+- 不触发：纯聊天文本润色；明确禁 AI 代写的作业伪装请求（改为提纲+自写+口头速记）；要求"保证过检测"（说明做不到，只给审计）。
+
+## Agent 标准流程
+1. 先跑 `scripts/check_doc.py --json --mode <场景>` 拿分级报告，场景选 academic/report/casual。
+2. 硬痕迹（high/medium）逐条按修复建议处理；风格提示（low）只改明显扎堆处，不为降分硬改通顺文本。
+3. 排版细节按本 skill 二、四层人工核（脚本未覆盖项）。
+4. 改完复跑脚本确认硬痕迹清零，把报告摘要给用户，不承诺检测结果。
+5. 用户能讲清文档内容，才算交付完成。

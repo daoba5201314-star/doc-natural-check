@@ -1,52 +1,53 @@
 # doc-natural-check
 
-**老师一眼看出你的作业是 AI 写的？** 这个 skill 在交付 Word/Excel/PPT 前，逐项排查脚本生成痕迹与 AI 味，中文场景特化。
+**零依赖 + 只读审计 + 文件属性/排版/文本三层体检。** 交付 Word/Excel/PPT 前，排查脚本生成痕迹与 AI 味，中文场景特化。
 
-*Can your teacher spot AI-written homework at a glance? This agent skill audits Office documents for script-generation fingerprints and AI tells before delivery, tuned for Chinese documents.*
+*Zero-dependency, read-only audit of Office documents: metadata, formatting, and text layers. Tuned for Chinese documents.*
+
+底线：只做审计，不洗元数据伪装手写，不承诺过检测。禁 AI 代写的作业不拿它伪装。
 
 ## 查什么 / What it checks
 
-| 层 | 检查项 |
-|---|---|
-| 文件属性 | 作者是 `python-docx`、创建时间 2013 年、编辑时间 0 分钟、程序名与系统不符、文件大小不像手做 |
-| 格式 | 半角/全角空格混用、空回车撑间距、小标题全套标题样式、字体断层、手敲编号、表格列宽均分 |
-| 文字 | 套话扎堆、段落等长、信息密度低、聊天残留（`oaicite` 等）、零宽字符、参考文献编造 |
-| Excel/PPT | 硬编码数值、格式一刀切、版式全同、备注为空或过分工整 |
+| 层 | 检查项 | 方式 |
+|---|---|---|
+| 文件属性 | 作者是 `python-docx`、创建时间 2013 年、编辑时间 0、备注含生成器说明 | [脚本支持] docx/xlsx/pptx |
+| 排版结构 | 半角/全角空格混用、xlsx 数值无公式硬编码、pptx 版式全同 | [脚本支持] |
+| 排版细节 | 空回车撑间距、标题样式全套、字体断层、手敲编号、表格列宽均分 | [Agent 规则] SKILL.md |
+| 文本硬痕迹 | 零宽字符、聊天残留（`oaicite`、`utm_source=chatgpt`） | [脚本支持] |
+| 文本风格 | 套话高频、段落等长、破折号过量（与硬痕迹分开计分，降误报） | [脚本支持] |
 
 ## 快速开始 / Quick start
 
 ```bash
 git clone https://github.com/daoba5201314-star/doc-natural-check.git
 cp -r doc-natural-check ~/.claude/skills/   # 或你的 agent skills 目录
-```
 
-检查脚本（零依赖，只报告不改文件）：
-
-```bash
 python3 scripts/check_doc.py 作业.docx
-python3 scripts/check_doc.py --json 作业.docx
+python3 scripts/check_doc.py --json --mode academic 论文.docx
+python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 ```
 
-输出示例：
+`--mode`：`academic` 学术文（套话容忍高）/ `report` 报告（默认）/ `casual` 日常文。
+`--ignore`：逗号分隔规则名，过滤不想看的提示。
+
+终端输出示例：
 
 ```
-== 作业.docx ==
-段落数: 24
-总字数: 2611
-半角空格: 37
-全角空格: 12
-空格混用: True
-套话: {'综上所述': 3, '进一步': 4}
-段落长度变异系数: 0.28
-段落过均匀: True
-警告: ['半角/全角空格混用', '段落长度过均匀，像模板生成', '作者是生成库名: python-docx']
+== examples/ai-ish.docx (mode=report) ==
+段落 4 · 字数 238 · 硬痕迹 7 · 风格提示 2
+[high] 含 U+200B 零宽空格 ×1
+    修复: 删除不可见字符后重新粘贴为纯文本
+[high] 作者是生成库名: python-docx
+    修复: 在 Word 文件属性中改作者为本人姓名（合法文档的正常署名）
+[low] 套话高频: {'值得注意的是': 3, '综上所述': 3}
+    修复: 删套话，换成具体动作+对象+条件+结果
 ```
 
-## 底线 / Principles
+完整样例见 `examples/report.md` 与 `examples/report.json`，示例文档由 `examples/make_example.py` 构造。
 
-只做质量与格式的自然化检查；不洗元数据冒充手写，不承诺检测不出。禁 AI 代写的作业不拿它伪装——能讲清自己写的东西，才算交付完成。
+## 扩充规则 / Contributing
 
-*Quality and formatting audit only. No metadata scrubbing to fake handwriting, no "undetectable" promises.*
+套话词典、残留标记、零宽字符都在 `rules/zh_cliches.json`，欢迎 PR 扩充。提 PR 前跑 `pytest tests/ -q`。
 
 ## License
 

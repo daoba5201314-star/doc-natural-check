@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""中文文档自然度检查：扫半角/全角空格混用、套话词频、段落均匀度、零宽字符、聊天残留。
+"""中文文档自然度检查：零依赖、只读审计。
 
+支持 .docx / .xlsx / .pptx（OOXML 元数据与基础结构检查）与 .txt/.md。
 用法:
-    python3 check_doc.py 文件.docx [文件2.txt ...]
-    python3 check_doc.py --json 文件.docx
-只报告，不修改原文件。零依赖（docx 用标准库 zipfile 解析）。
+    python3 check_doc.py 文件.docx
+    python3 check_doc.py --json --mode academic 文件.docx
+    python3 check_doc.py --ignore cliche,uniform 文件.docx
+只报告，不修改原文件。底线：不洗元数据伪装手写，不承诺过检测。
 """
 import argparse
 import json
@@ -15,107 +17,183 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-CLICHES = [
-    "值得注意的是", "综上所述", "不仅", "而且", "随着", "快速发展",
-    "广泛关注", "进一步", "有效性", "可行性", "具有重要意义",
-    "在当今", "众所周知", "不难发现", "由此可见", "总而言之",
-    "然而", "此外", "与此同时", "一方面", "另一方面",
-]
-RESIDUE = ["oaicite", "turn0search", "contentReference", "utm_source=chatgpt",
-           "utm_source=claude", "当然可以", "如果你需要", "作为一个AI"]
-ZERO_WIDTH = {"​": "U+200B 零宽空格", "‌": "U+200C",
-              "‍": "U+200D", "﻿": "U+FEFF BOM", " ": "U+00A0 不换行空格"}
+RULES_PATH = Path(__file__).resolve().parent.parent / "rules" / "zh_cliches.json"
+DEFAULT_RULES = {
+    "cliches": ["值得注意的是", "综上所述", "不仅", "而且", "随着", "快速发展"],
+    "residue": ["oaicite", "turn0search", "utm_source=chatgpt"],
+    "zero_width": {"​": "U+200B 零宽空格", "﻿": "U+FEFF BOM"},
+    "generator_authors": ["python-docx", "un-named"],
+}
+MODES = {  # 套话阈值 / 段落均匀阈值：学术文容忍度高，日常文低
+    "academic": {"cliche_min": 4, "uniform_cv": 0.25},
+    "report": {"cliche_min": 3, "uniform_cv": 0.30},
+    "casual": {"cliche_min": 2, "uniform_cv": 0.35},
+}
 
 
-def read_docx(path: Path) -> tuple[str, dict]:
-    meta = {}
+def load_rules():
+    try:
+        return {**DEFAULT_RULES, **json.loads(RULES_PATH.read_text(encoding="utf-8"))}
+    except Exception:
+        return DEFAULT_RULES
+
+
+def read_ooxml(path):
+    """返回 (正文文本, 元数据, 结构信号)。docx/xlsx/pptx 共用。"""
+    meta, signals, texts = {}, {}, []
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
-        if "docProps/core.xml" in names:
-            core = z.read("docProps/core.xml").decode("utf-8", "ignore")
-            for tag in ("creator", "lastModifiedBy", "created", "modified",
-                        "revision", "description"):
-                m = re.search(rf"<[^:>]*:?{tag}[^>]*>([^<]*)<", core)
-                if m:
-                    meta[tag] = m.group(1)
-        if "docProps/app.xml" in names:
-            app = z.read("docProps/app.xml").decode("utf-8", "ignore")
-            for tag in ("Application", "TotalTime", "Words", "Pages"):
-                m = re.search(rf"<[^:>]*:?{tag}[^>]*>([^<]*)<", app)
-                if m:
-                    meta[tag] = m.group(1)
-        xml = z.read("word/document.xml")
-    root = ElementTree.fromstring(xml)
-    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
-    paras = []
-    for p in root.iter(f"{{{ns['w']}}}p"):
-        text = "".join(t.text or "" for t in p.iter(f"{{{ns['w']}}}t"))
-        paras.append(text)
-    return "\n".join(paras), meta
+        for part in ("docProps/core.xml", "docProps/app.xml"):
+            if part in names:
+                xml = z.read(part).decode("utf-8", "ignore")
+                for tag in ("creator", "lastModifiedBy", "created", "modified",
+                            "revision", "description", "Application",
+                            "TotalTime", "Words", "Pages", "Company"):
+                    m = re.search(rf"<[^:>]*:?{tag}[^>]*>([^<]*)<", xml)
+                    if m:
+                        meta[tag] = m.group(1)
+        suffix = path.suffix.lower()
+        if suffix == ".docx" and "word/document.xml" in names:
+            root = ElementTree.fromstring(z.read("word/document.xml"))
+            ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            for p in root.iter(f"{{{ns}}}p"):
+                texts.append("".join(t.text or "" for t in p.iter(f"{{{ns}}}t")))
+        elif suffix == ".xlsx":
+            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml", n)]
+            formulas = values = 0
+            for s in sheets:
+                xml = z.read(s).decode("utf-8", "ignore")
+                formulas += xml.count("<f>") + xml.count("<f ")
+                values += len(re.findall(r"<v>[^<]+</v>", xml))
+            signals["sheets"] = len(sheets)
+            signals["formula_cells"] = formulas
+            signals["value_cells"] = values
+            if "xl/sharedStrings.xml" in names:
+                root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
+                texts = [t.text or "" for t in root.iter()
+                         if t.tag.endswith("}t")]
+        elif suffix == ".pptx":
+            slides = sorted(n for n in names
+                            if re.match(r"ppt/slides/slide\d+\.xml", n))
+            signals["slides"] = len(slides)
+            layouts = []
+            for s in slides:
+                xml = z.read(s).decode("utf-8", "ignore")
+                layouts.append(xml.count("<p:sp>"))
+                texts.extend(re.findall(r"<a:t>([^<]*)</a:t>", xml))
+            signals["shapes_per_slide"] = layouts
+    return "\n".join(texts), meta, signals
 
 
-def check(text: str, meta: dict) -> dict:
+def finding(level, kind, rule, detail, fix):
+    return {"level": level, "kind": kind, "rule": rule,
+            "detail": detail, "fix": fix}
+
+
+def check(path, mode="report", ignore=()):
+    rules = load_rules()
+    cfg = MODES[mode]
+    if path.suffix.lower() in (".docx", ".xlsx", ".pptx"):
+        text, meta, signals = read_ooxml(path)
+    else:
+        text, meta, signals = path.read_text(encoding="utf-8", errors="ignore"), {}, {}
     paras = [p for p in text.split("\n") if p.strip()]
     lengths = [len(p) for p in paras]
-    report = {"段落数": len(paras), "总字数": len(text.replace("\n", ""))}
+    findings = []
 
-    half = text.count(" ")
-    full = text.count("　")
-    report["半角空格"] = half
-    report["全角空格"] = full
-    report["空格混用"] = half > 0 and full > 0
+    def add(*a):
+        if a[2] not in ignore:
+            findings.append(finding(*a))
 
-    report["零宽字符"] = {name: text.count(ch) for ch, name in ZERO_WIDTH.items()
-                          if text.count(ch)}
-    report["聊天残留"] = [r for r in RESIDUE if r in text]
-    report["套话"] = {c: text.count(c) for c in CLICHES if text.count(c) >= 2}
-
+    # ---- 硬痕迹 ----
+    for ch, name in rules["zero_width"].items():
+        if text.count(ch):
+            add("high", "hard", "zero_width",
+                f"含 {name} ×{text.count(ch)}", "删除不可见字符后重新粘贴为纯文本")
+    for r in rules["residue"]:
+        if r in text:
+            add("high", "hard", "residue", f"含聊天残留: {r}",
+                "删除残留标记，链接去掉 utm 参数")
+    creator = meta.get("creator", "").lower()
+    if creator in rules["generator_authors"]:
+        add("high", "hard", "generator_author",
+            f"作者是生成库名: {meta['creator']}",
+            "在 Word 文件属性中改作者为本人姓名（合法文档的正常署名）")
+    if meta.get("created", "").startswith("2013"):
+        add("high", "hard", "template_date",
+            f"创建时间是模板日期: {meta['created']}",
+            "用 Word 打开另存，属性随真实编辑更新")
+    if "generated by" in meta.get("description", "").lower():
+        add("medium", "hard", "generator_note",
+            f"备注含生成器说明: {meta['description']}", "在文件属性中清空备注")
+    if meta.get("TotalTime") == "0" and len(text) > 500:
+        add("medium", "hard", "zero_edit_time", "总编辑时间为0但正文较长",
+            "真实通读修改一遍，编辑时间自然累计")
+    half, full = text.count(" "), text.count("　")
+    if half and full:
+        add("medium", "hard", "space_mix",
+            f"半角空格 {half} 个与全角空格 {full} 个混用",
+            "统一空格，段首缩进用段落设置不用空格")
+    # ---- 结构信号 ----
+    if signals.get("value_cells", 0) > 20 and signals.get("formula_cells", 0) == 0:
+        add("medium", "hard", "hardcoded_values",
+            f"xlsx 有 {signals['value_cells']} 个数值单元格但无公式",
+            "合计/平均等派生值改用公式")
+    shapes = signals.get("shapes_per_slide") or []
+    if len(shapes) >= 5 and len(set(shapes)) == 1:
+        add("low", "style", "uniform_layout",
+            f"pptx 共 {len(shapes)} 页，每页形状数完全相同",
+            "版式做变化，重点页单独设计")
+    # ---- 风格偏好（单独计分，不与硬痕迹混）----
+    cliches = {c: text.count(c) for c in rules["cliches"]
+               if text.count(c) >= cfg["cliche_min"]}
+    if cliches:
+        add("low", "style", "cliche", f"套话高频: {cliches}",
+            "删套话，换成具体动作+对象+条件+结果")
     if len(lengths) >= 4:
         mean = statistics.mean(lengths)
         cv = statistics.pstdev(lengths) / mean if mean else 0
-        report["段落平均长度"] = round(mean, 1)
-        report["段落长度变异系数"] = round(cv, 3)
-        report["段落过均匀"] = cv < 0.35
+        if cv < cfg["uniform_cv"]:
+            add("low", "style", "uniform",
+                f"段落长度变异系数 {cv:.3f}，过均匀",
+                "段落长短拉开，合并或拆分部分段落")
+    if text.count("——") >= 5:
+        add("low", "style", "emdash", f"破折号 {text.count('——')} 处",
+            "破折号改逗号/句号/括号")
 
-    report["破折号数"] = text.count("——")
-    report["文档属性"] = meta
-    warnings = []
-    if report["空格混用"]:
-        warnings.append("半角/全角空格混用")
-    if report["零宽字符"]:
-        warnings.append(f"含零宽字符: {report['零宽字符']}")
-    if report["聊天残留"]:
-        warnings.append(f"含聊天残留: {report['聊天残留']}")
-    if report.get("段落过均匀"):
-        warnings.append("段落长度过均匀，像模板生成")
-    if meta.get("creator", "").lower() in ("python-docx", "un-named"):
-        warnings.append(f"作者是生成库名: {meta['creator']}")
-    if meta.get("created", "").startswith("2013"):
-        warnings.append(f"创建时间是模板日期: {meta['created']}")
-    if meta.get("TotalTime") == "0" and report["总字数"] > 500:
-        warnings.append("总编辑时间为0但正文较长")
-    report["警告"] = warnings
-    return report
+    hard = sum(1 for f in findings if f["kind"] == "hard")
+    style = sum(1 for f in findings if f["kind"] == "style")
+    return {"file": str(path), "mode": mode, "段落数": len(paras),
+            "总字数": len(text.replace("\n", "")), "文档属性": meta,
+            "结构信号": signals, "硬痕迹数": hard, "风格提示数": style,
+            "findings": findings}
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description="中文文档自然度检查")
+def main():
+    ap = argparse.ArgumentParser(description="中文文档自然度检查（只读审计）")
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--mode", choices=list(MODES), default="report")
+    ap.add_argument("--strict", action="store_true", help="存在 high 级别问题时返回非 0")
+    ap.add_argument("--ignore", default="",
+                    help="逗号分隔的规则名，如 cliche,uniform")
     args = ap.parse_args()
+    ignore = tuple(s.strip() for s in args.ignore.split(",") if s.strip())
     for raw in args.paths:
-        path = Path(raw)
-        if path.suffix.lower() == ".docx":
-            text, meta = read_docx(path)
-        else:
-            text, meta = path.read_text(encoding="utf-8", errors="ignore"), {}
-        report = check(text, meta)
+        report = check(Path(raw), args.mode, ignore)
         if args.json:
-            print(json.dumps({str(path): report}, ensure_ascii=False, indent=2))
+            print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
-            print(f"== {path} ==")
-            for k, v in report.items():
-                print(f"{k}: {v}")
+            print(f"== {report['file']} (mode={args.mode}) ==")
+            print(f"段落 {report['段落数']} · 字数 {report['总字数']} · "
+                  f"硬痕迹 {report['硬痕迹数']} · 风格提示 {report['风格提示数']}")
+            for f in report["findings"]:
+                print(f"[{f['level']}] {f['detail']}\n"
+                      f"    修复: {f['fix']}")
+            if not report["findings"]:
+                print("未发现明显痕迹。")
+        if args.strict and any(f["level"] == "high" for f in report["findings"]):
+            return 1
     return 0
 
 

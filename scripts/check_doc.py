@@ -590,8 +590,8 @@ def main():
         except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
             reports.append({"file": raw, "error": f"读取失败: {exc}", "findings": []})
     payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
-    args.out_dir.mkdir(parents=True, exist_ok=True)
     if args.json or args.html or args.compare:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
         json_path = args.out_dir / "audit-report.json"
         json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         if args.html:
@@ -601,7 +601,8 @@ def main():
             comparison = compare_reports(payload, previous)
             (args.out_dir / "audit-comparison.json").write_text(
                 json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(json.dumps(comparison, ensure_ascii=False, indent=2))
+            if not args.json:
+                print(json.dumps(comparison, ensure_ascii=False, indent=2))
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         if args.strict and any(f.get("level") == "high" for r in reports for f in r.get("findings", [])):

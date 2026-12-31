@@ -227,13 +227,15 @@ def check(path, mode="report", ignore=(), rules_path=None):
     # ---- 硬痕迹 ----
     for ch, name in rules["zero_width"].items():
         if text.count(ch):
-            para = next((i + 1 for i, t in enumerate(paras) if ch in t), None)
+            hits = [{"paragraph": i + 1, "count": t.count(ch)}
+                    for i, t in enumerate(paras) if ch in t]
             if "zero_width" not in ignore and "zero_width" not in disabled:
                 findings.append(finding(
                     "high", "hard", "zero_width",
                     f"含 {name} ×{text.count(ch)}",
                     "删除不可见字符后重新粘贴为纯文本",
-                    {"paragraph": para, "part": "word/document.xml"} if para else None))
+                    {"file_type": path.suffix.lower().lstrip("."),
+                     "locations": hits} if hits else None))
     for r in rules["residue"]:
         if r in text:
             add("high", "hard", "residue", f"含聊天残留: {r}",

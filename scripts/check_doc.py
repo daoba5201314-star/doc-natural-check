@@ -158,8 +158,10 @@ def read_ooxml(path):
             if size:
                 for sl in slides:
                     xml = z.read(sl).decode("utf-8", "ignore")
-                    for x, y in re.findall(r'<a:off x="(\d+)" y="(\d+)"', xml):
-                        if int(x) > size[0] or int(y) > size[1]:
+                    for m in re.finditer(
+                            r'<a:off x="(-?\d+)" y="(-?\d+)"/>\s*<a:ext cx="(\d+)" cy="(\d+)"', xml):
+                        x, y, cx, cy = (int(m.group(i)) for i in range(1, 5))
+                        if x < 0 or y < 0 or x + cx > size[0] or y + cy > size[1]:
                             off += 1
             signals["shapes_off_slide"] = off
             signals["external_links"] = sum(

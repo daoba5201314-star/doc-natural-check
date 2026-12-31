@@ -129,7 +129,7 @@ def read_ooxml(path):
                 pics += xml.count("<p:pic>")
                 charts += xml.count("graphicFrame")
             signals["pictures"] = pics
-            signals["charts_or_tables"] = charts
+            signals["graphic_frames"] = charts  # graphicFrame数量，不区分图表/表格
     return "\n".join(texts), meta, signals
 
 

@@ -112,7 +112,7 @@ def read_ooxml(path):
             ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
             ns_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
             ns_pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
-            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\\d+\\.xml$", n)]
+            sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
             signals["sheets"] = len(sheets)
             formula_count = value_count = 0
             error_cells = []

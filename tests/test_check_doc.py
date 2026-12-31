@@ -147,3 +147,53 @@ def test_generator_note_fix_does_not_recommend_clearing_metadata():
     finding = next(f for f in data["findings"] if f["rule"] == "generator_note")
     assert "清空" not in finding["fix"]
     assert "核实" in finding["fix"]
+
+ZW = "\u200b"
+def _docx(body):
+    return _zip(".docx", {"word/document.xml":
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{body}</w:body></w:document>"})
+
+def _zw_finding(name):
+    data = json.loads(run("--json", name))
+    return next(f for f in data["findings"] if f["code"] == "zero_width")
+
+def test_docx_para2_location():
+    import os
+    name = _docx(f"<w:p><w:r><w:t>第一段</w:t></w:r></w:p>"
+                 f"<w:p><w:r><w:t>第二{ZW}段</w:t></w:r></w:p>")
+    try:
+        f = _zw_finding(name)
+        assert f["location"]["locations"][0]["paragraph"] == 2
+        assert f["evidence"]["unicode"] == "U+200B"
+    finally: os.unlink(name)
+
+def test_docx_table_cell_location():
+    import os
+    name = _docx(f"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc>"
+                 f"<w:tc><w:p><w:r><w:t>乙{ZW}丙</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+    try:
+        f = _zw_finding(name)
+        locs = f["location"]["locations"]
+        assert any(l.get("table") == 1 and l.get("row") == 1
+                   and l.get("column") == 2 for l in locs)
+    finally: os.unlink(name)
+
+def test_docx_multi_hit_counts():
+    import os
+    name = _docx(f"<w:p><w:r><w:t>a{ZW}b{ZW}c</w:t></w:r></w:p>"
+                 f"<w:p><w:r><w:t>d{ZW}e</w:t></w:r></w:p>")
+    try:
+        f = _zw_finding(name)
+        assert f["location"]["match_count"] == 3
+        assert f["location"]["located_count"] == 3
+        assert f["location"]["location_complete"] is True
+    finally: os.unlink(name)
+
+def test_docx_evidence_real_context():
+    import os
+    name = _docx(f"<w:p><w:r><w:t>项目{ZW}实施方案</w:t></w:r></w:p>")
+    try:
+        f = _zw_finding(name)
+        assert "实施方案" in f["evidence"]["context"]
+    finally: os.unlink(name)

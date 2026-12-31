@@ -93,8 +93,9 @@ def _zip(suffix, parts):
 def test_xlsx_formula_error_and_hidden_sheet():
     import os
     name = _zip(".xlsx", {
-        "xl/workbook.xml": '<workbook><sheets><sheet name="a" state="hidden"/></sheets></workbook>',
-        "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c r="A1"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData></worksheet>'})
+        "xl/workbook.xml": '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" state="hidden" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="worksheet"/></Relationships>',
+        "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData></worksheet>'})
     try:
         data = json.loads(run("--json", name))
         codes = [f["code"] for f in data["findings"]]
@@ -261,3 +262,74 @@ def test_table_cell_beyond_80_chars():
         assert f["location"]["match_count"] == 1
         assert ZW in f["evidence"]["items"][0]["context"]
     finally: os.unlink(name)
+
+
+def test_xlsx_error_locations_follow_relationships_not_sheet_order():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    name = _zip(".xlsx", {
+        "xl/workbook.xml": f'<workbook xmlns="{main}" xmlns:r="{rel}"><sheets>'
+            '<sheet name="Summary" r:id="rId2"/><sheet name="Raw Data" r:id="rId1"/>'
+            '</sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{pkg}">'
+            '<Relationship Id="rId1" Target="worksheets/sheet2.xml" Type="worksheet"/>'
+            '<Relationship Id="rId2" Target="worksheets/sheet1.xml" Type="worksheet"/>'
+            '</Relationships>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="B12" t="e"><f>1/0</f><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>',
+        "xl/worksheets/sheet2.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="C7" t="e"><f>A1+1</f><v>#VALUE!</v></c>'
+            '<c r="D8" t="str"><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        f = next(x for x in data["findings"] if x["code"] == "formula_errors")
+        items = f["evidence"]["items"]
+        assert len(items) == 2
+        assert {(x["location"]["sheet"], x["location"]["cell"], x["value"])
+                for x in items} == {
+                    ("Summary", "B12", "#DIV/0!"),
+                    ("Raw Data", "C7", "#VALUE!")}
+        assert items[0]["formula"] == "1/0"
+        assert f["location"]["match_count"] == 2
+        assert f["location"]["located_count"] == 2
+        assert f["location"]["location_complete"] is True
+    finally:
+        os.unlink(name)
+
+
+def test_xlsx_error_without_relationship_does_not_guess_sheet_name():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    name = _zip(".xlsx", {
+        "xl/workbook.xml": f'<workbook xmlns="{main}"><sheets>'
+            '<sheet name="DefinitelyNotSheet1"/></sheets></workbook>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="A1" t="e"><v>#REF!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        f = next(x for x in data["findings"] if x["code"] == "formula_errors")
+        assert f["location"]["match_count"] == 1
+        assert f["location"]["located_count"] == 0
+        assert f["location"]["location_complete"] is False
+        assert f["evidence"]["items"][0]["location"]["sheet"] is None
+    finally:
+        os.unlink(name)
+
+
+def test_xlsx_no_error_cell_means_no_formula_error_finding():
+    import os
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    name = _zip(".xlsx", {
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{main}"><sheetData><row>'
+            '<c r="A1" t="str"><v>#DIV/0!</v></c>'
+            '</row></sheetData></worksheet>'})
+    try:
+        data = json.loads(run("--json", name))
+        assert all(x["code"] != "formula_errors" for x in data["findings"])
+    finally:
+        os.unlink(name)

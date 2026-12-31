@@ -5,7 +5,6 @@ requirements-api.txt and are installed only by the hosted service.
 """
 import hmac
 import os
-import re
 import tempfile
 import uuid
 import zipfile
@@ -42,8 +41,8 @@ app = FastAPI(
 
 def _safe_filename(filename: Optional[str]) -> str:
     # Never use the client-supplied filename as a filesystem path.
-    name = (filename or "upload").replace("\\\\", "/").rsplit("/", 1)[-1]
-    name = "".join(ch for ch in name if ch.isprintable() and ch not in "\\r\\n\\t")
+    name = (filename or "upload").replace(chr(92), "/").rsplit("/", 1)[-1]
+    name = "".join(ch for ch in name if ch.isprintable() and ch not in (chr(13), chr(10), chr(9)))
     return (name or "upload")[:255]
 
 

@@ -49,3 +49,31 @@ def test_mcp_endpoint_fails_closed_without_service_token(monkeypatch):
     response = TestClient(app).get("/mcp")
     assert response.status_code == 503
     assert "token" in response.json()["error"].lower()
+
+
+def test_mcp_tool_is_discoverable_and_callable_through_protocol(monkeypatch):
+    import asyncio
+    from mcp import Client
+
+    def fake_audit(path, mode, ignore, rules_path):
+        return {"file": str(path), "findings": [], "score": {"overall": 88}}
+
+    monkeypatch.setattr(mcp_server, "audit_file", fake_audit)
+
+    async def exercise():
+        async with Client(mcp_server.mcp) as client:
+            listed = await client.list_tools()
+            assert "audit_document" in [tool.name for tool in listed.tools]
+            result = await client.call_tool(
+                "audit_document",
+                {
+                    "filename": "report.txt",
+                    "content_base64": base64.b64encode(b"sample").decode("ascii"),
+                    "mode": "report",
+                },
+            )
+            assert result.is_error is False
+            assert result.structured_content["filename"] == "report.txt"
+            assert result.structured_content["report"]["score"]["overall"] == 88
+
+    asyncio.run(exercise())

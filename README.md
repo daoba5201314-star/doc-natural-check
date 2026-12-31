@@ -31,6 +31,24 @@ python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 `--mode`：`academic` 学术文（套话容忍高）/ `report` 报告（默认）/ `casual` 日常文。
 `--ignore`：逗号分隔规则名，过滤不想看的提示。
 
+### Python 函数接口（Phase 5）
+
+除命令行外，也可以直接在 Python 程序中调用同一套审计逻辑：
+
+```python
+from scripts.check_doc import audit_file
+
+report = audit_file("作业.docx", mode="academic")
+if "error" in report:
+    print(report["error"])
+else:
+    print(report["score"]["overall"])
+    for finding in report["findings"]:
+        print(finding["message"], finding.get("location"))
+```
+
+`audit_file(path, mode="report", ignore=(), rules_path=None)` 接收本地文件路径并返回结构化字典。它只读取文件，不修改源文件；缺失文件、不支持的格式、超大文件和读取错误会返回包含 `error` 的结果。非法模式或自定义规则文件配置错误会抛出 `ValueError`。该接口与 CLI 共用同一个审计入口。
+
 ### 评分、报告与批量审计
 
 ```bash

@@ -464,6 +464,35 @@ def check(path, mode="report", ignore=(), rules_path=None):
     return result
 
 
+
+SUPPORTED_EXTENSIONS = {".docx", ".xlsx", ".pptx", ".txt", ".md"}
+MAX_FILE_SIZE = 200 * 1024 * 1024
+
+
+def audit_file(path, mode="report", ignore=(), rules_path=None):
+    """Audit one local document and return the same structured report used by the CLI.
+
+    This function never writes to or modifies the source document. It returns an
+    error report for missing, unsupported, oversized, or unreadable files.
+    Invalid modes and invalid custom rule files raise ValueError.
+    """
+    path = Path(path)
+    raw = str(path)
+    if mode not in MODES:
+        raise ValueError("mode 必须是 academic、report 或 casual")
+    if not path.exists():
+        return {"file": raw, "error": "文件不存在", "findings": []}
+    if not path.is_file():
+        return {"file": raw, "error": "目标不是文件", "findings": []}
+    if path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        return {"file": raw, "error": f"不支持的扩展名: {path.suffix}", "findings": []}
+    try:
+        if path.stat().st_size > MAX_FILE_SIZE:
+            return {"file": raw, "error": "文件超过200MB，跳过以防资源耗尽", "findings": []}
+        return check(path, mode, tuple(ignore), rules_path)
+    except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        return {"file": raw, "error": f"读取失败: {exc}", "findings": []}
+
 def quality_score(report):
     """Four-dimension rule-based quality score; not an AI-authorship probability."""
     findings = report.get("findings", [])
@@ -559,7 +588,7 @@ def main():
     ap.add_argument("--compare", type=Path, default=None, help="与此前导出的 JSON 报告比较")
     args = ap.parse_args()
     ignore = tuple(s.strip() for s in args.ignore.split(",") if s.strip())
-    supported = {".docx", ".xlsx", ".pptx", ".txt", ".md"}
+    supported = SUPPORTED_EXTENSIONS
     paths = []
     for raw in args.paths:
         candidate = Path(raw)
@@ -572,23 +601,11 @@ def main():
             paths.append(candidate)
     reports = []
     for path in paths:
-        raw = str(path)
-        if not path.exists():
-            reports.append({"file": raw, "error": "文件不存在", "findings": []})
-            continue
-        if path.suffix.lower() not in supported:
-            reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}", "findings": []})
-            continue
-        if path.stat().st_size > 200 * 1024 * 1024:
-            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽", "findings": []})
-            continue
         try:
-            reports.append(check(path, args.mode, ignore, args.rules))
+            reports.append(audit_file(path, args.mode, ignore, args.rules))
         except ValueError as exc:
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
-        except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-            reports.append({"file": raw, "error": f"读取失败: {exc}", "findings": []})
     payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
     if args.json or args.html or args.compare:
         args.out_dir.mkdir(parents=True, exist_ok=True)

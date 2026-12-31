@@ -1,10 +1,45 @@
 import subprocess, sys, json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 def run(*args):
     out = subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"), *args],
                          capture_output=True, text=True, check=True)
     return out.stdout
+def test_audit_file_public_api_matches_cli_and_preserves_source():
+    import hashlib
+    from scripts.check_doc import audit_file
+
+    source = ROOT / "examples/ai-ish.txt"
+    before = hashlib.sha256(source.read_bytes()).hexdigest()
+    report = audit_file(source, mode="academic")
+    after = hashlib.sha256(source.read_bytes()).hexdigest()
+    cli_report = json.loads(run("--json", "--mode", "academic", str(source)))
+
+    assert report == cli_report
+    assert before == after
+
+
+def test_audit_file_handles_missing_and_unsupported_paths(tmp_path):
+    from scripts.check_doc import audit_file
+
+    missing = audit_file(tmp_path / "missing.txt")
+    unsupported_path = tmp_path / "notes.pdf"
+    unsupported_path.write_bytes(b"not parsed")
+    unsupported = audit_file(unsupported_path)
+
+    assert missing["error"] == "文件不存在"
+    assert unsupported["error"].startswith("不支持的扩展名")
+
+
+def test_audit_file_rejects_invalid_mode():
+    import pytest
+    from scripts.check_doc import audit_file
+
+    with pytest.raises(ValueError):
+        audit_file(ROOT / "examples/ai-ish.txt", mode="unknown")
+
+
 def test_example_has_hard_traces():
     data = json.loads(run("--json", str(ROOT/"examples/ai-ish.docx")))
     assert data["硬痕迹数"] >= 5

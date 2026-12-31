@@ -384,3 +384,27 @@ def test_json_report_comparison(tmp_path):
                     str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
     comparison = json.loads((out / "audit-comparison.json").read_text(encoding="utf-8"))
     assert isinstance(comparison, dict)
+
+
+def test_json_compare_keeps_stdout_valid_json(tmp_path):
+    import subprocess, sys
+    previous = tmp_path / "previous.json"
+    previous.write_text(json.dumps({
+        "file": "old.txt", "findings": [], "score": {"overall": 90}
+    }), encoding="utf-8")
+    out = tmp_path / "reports"
+    result = subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+        "--json", "--compare", str(previous), "--out-dir", str(out),
+        str(ROOT/"examples/ai-ish.txt")], check=True, capture_output=True, text=True)
+    parsed = json.loads(result.stdout)
+    assert "findings" in parsed
+    assert (out / "audit-comparison.json").exists()
+
+
+def test_plain_audit_does_not_create_report_directory(tmp_path):
+    import subprocess, sys
+    out = tmp_path / "unused-reports"
+    subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"),
+        "--out-dir", str(out), str(ROOT/"examples/ai-ish.txt")],
+        check=True, capture_output=True, text=True)
+    assert not out.exists()

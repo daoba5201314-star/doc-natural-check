@@ -1,6 +1,7 @@
 import subprocess, sys, json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 def run(*args):
     out = subprocess.run([sys.executable, str(ROOT/"scripts/check_doc.py"), *args],
                          capture_output=True, text=True, check=True)

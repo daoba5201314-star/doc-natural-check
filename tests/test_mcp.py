@@ -39,3 +39,13 @@ def test_mcp_audit_document_rejects_oversized_base64():
     too_large = "A" * (((mcp_server.MAX_DOCUMENT_BYTES + 2) // 3) * 4 + 4)
     result = mcp_server.audit_document("large.txt", too_large)
     assert "20 MiB" in result["error"]
+
+
+def test_mcp_endpoint_fails_closed_without_service_token(monkeypatch):
+    from fastapi.testclient import TestClient
+    from api.app import app
+
+    monkeypatch.delenv("DOC_NATURAL_CHECK_API_TOKEN", raising=False)
+    response = TestClient(app).get("/mcp")
+    assert response.status_code == 503
+    assert "token" in response.json()["error"].lower()

@@ -25,7 +25,7 @@ allowed_hosts = [
     item.strip()
     for item in os.environ.get(
         "MCP_ALLOWED_HOSTS",
-        "localhost:*,127.0.0.1:*,[::1]:*,doc-natural-check-api.onrender.com:*",
+        "localhost,localhost:*,127.0.0.1,127.0.0.1:*,[::1],[::1]:*,doc-natural-check-api.onrender.com,doc-natural-check-api.onrender.com:*",
     ).split(",")
     if item.strip()
 ]

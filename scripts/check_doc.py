@@ -187,12 +187,12 @@ CATEGORY = {
     "uniform": ("quality_warning", "low"),
     "emdash": ("quality_warning", "low"),
 }
-def finding(level, kind, rule, detail, fix):
+def finding(level, kind, rule, detail, fix, location=None):
     layer = {"hard": "meta/text", "style": "style"}.get(kind, kind)
     category, confidence = CATEGORY.get(rule, ("quality_warning", "low"))
     return {"code": rule, "severity": level, "confidence": confidence,
             "category": category, "layer": layer,
-            "message": detail, "location": None, "evidence": detail,
+            "message": detail, "location": location, "evidence": detail,
             "fix": fix,
             "level": level, "kind": kind, "rule": rule, "detail": detail}
 

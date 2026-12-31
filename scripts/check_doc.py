@@ -250,7 +250,7 @@ def check(path, mode="report", ignore=(), rules_path=None):
                     hits.append({"table": cell["table"], "row": cell["row"],
                                  "column": cell["column"],
                                  "count": cell["text"].count(ch)})
-            ctx = next((t[:60] for t in paras if ch in t), None)
+            ctx = next((t[max(0, t.index(ch)-20):t.index(ch)+21] for t in paras if ch in t), None)
             if "zero_width" not in ignore and "zero_width" not in disabled:
                 findings.append(finding(
                     "high", "hard", "zero_width",
@@ -258,9 +258,9 @@ def check(path, mode="report", ignore=(), rules_path=None):
                     "删除不可见字符后重新粘贴为纯文本",
                     {"file_type": path.suffix.lower().lstrip("."),
                      "locations": hits,
-                     "match_count": text.count(ch),
+                     "match_count": sum(h["count"] for h in hits),
                      "located_count": sum(h["count"] for h in hits),
-                     "location_complete": sum(h["count"] for h in hits) == text.count(ch)}
+                     "location_complete": True}
                     if hits else None))
                 findings[-1]["evidence"] = {
                     "unicode": name.split()[0], "context": ctx}

@@ -63,6 +63,14 @@ def read_ooxml(path):
             ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
             for p in root.iter(f"{{{ns}}}p"):
                 texts.append("".join(t.text or "" for t in p.iter(f"{{{ns}}}t")))
+            doc_xml = z.read("word/document.xml").decode("utf-8", "ignore")
+            signals["hidden_text_runs"] = doc_xml.count("<w:vanish")
+            signals["revisions"] = doc_xml.count("<w:ins ") + doc_xml.count("<w:del ")
+            for part in names:
+                if re.match(r"word/(header|footer)\d*\.xml", part) or part == "word/comments.xml":
+                    xml = z.read(part).decode("utf-8", "ignore")
+                    texts.extend(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", xml))
+                    signals[part.split("/")[-1]] = True
         elif suffix == ".xlsx":
             sheets = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml", n)]
             formulas = values = 0
@@ -71,6 +79,9 @@ def read_ooxml(path):
                 formulas += xml.count("<f>") + xml.count("<f ")
                 values += len(re.findall(r"<v>[^<]+</v>", xml))
             signals["sheets"] = len(sheets)
+            if "xl/workbook.xml" in names:
+                wb = z.read("xl/workbook.xml").decode("utf-8", "ignore")
+                signals["hidden_sheets"] = wb.count('state="hidden"') + wb.count('state="veryHidden"')
             signals["formula_cells"] = formulas
             signals["value_cells"] = values
             if "xl/sharedStrings.xml" in names:
@@ -87,6 +98,16 @@ def read_ooxml(path):
                 layouts.append(xml.count("<p:sp>"))
                 texts.extend(re.findall(r"<a:t>([^<]*)</a:t>", xml))
             signals["shapes_per_slide"] = layouts
+            notes = [n for n in names if re.match(r"ppt/notesSlides/notesSlide\d+\.xml", n)]
+            signals["notes_slides"] = len(notes)
+            for n in notes:
+                xml = z.read(n).decode("utf-8", "ignore")
+                texts.extend(re.findall(r"<a:t>([^<]*)</a:t>", xml))
+            hidden = 0
+            for sl in slides:
+                if 'show="0"' in z.read(sl).decode("utf-8", "ignore")[:2000]:
+                    hidden += 1
+            signals["hidden_slides"] = hidden
     return "\n".join(texts), meta, signals
 
 

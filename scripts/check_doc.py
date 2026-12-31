@@ -227,8 +227,13 @@ def check(path, mode="report", ignore=(), rules_path=None):
     # ---- 硬痕迹 ----
     for ch, name in rules["zero_width"].items():
         if text.count(ch):
-            add("high", "hard", "zero_width",
-                f"含 {name} ×{text.count(ch)}", "删除不可见字符后重新粘贴为纯文本")
+            para = next((i + 1 for i, t in enumerate(paras) if ch in t), None)
+            if "zero_width" not in ignore and "zero_width" not in disabled:
+                findings.append(finding(
+                    "high", "hard", "zero_width",
+                    f"含 {name} ×{text.count(ch)}",
+                    "删除不可见字符后重新粘贴为纯文本",
+                    {"paragraph": para, "part": "word/document.xml"} if para else None))
     for r in rules["residue"]:
         if r in text:
             add("high", "hard", "residue", f"含聊天残留: {r}",
@@ -377,7 +382,10 @@ def main():
             print(f"段落 {report['段落数']} · 字数 {report['总字数']} · "
                   f"硬痕迹 {report['硬痕迹数']} · 风格提示 {report['风格提示数']}")
             for f in report["findings"]:
-                print(f"[{f['level']}] {f['detail']}\n"
+                print(f"[{f['level']}] {f['detail']}")
+                if f.get("location"):
+                    print(f"    位置: {f['location']}")
+                print(
                       f"    修复: {f['fix']}")
             if not report["findings"]:
                 print("未发现明显痕迹。")

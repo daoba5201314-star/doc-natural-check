@@ -33,4 +33,4 @@ jobs:
           pip install -r requirements-api.txt
           pip install pytest httpx
       - name: Test hosted API and MCP adapter
-        run: pytest tests/test_api.py tests/test_mcp.py -q
+        run: pytest tests/test_api.py tests/test_mcp.py tests/test_mcp_http.py -q

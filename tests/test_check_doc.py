@@ -112,3 +112,38 @@ def test_pptx_hidden_slide():
         assert "hidden_slides" in [f["code"] for f in data["findings"]]
     finally:
         os.unlink(name)
+
+
+def test_common_connectives_are_not_cliche_findings():
+    import tempfile, os
+    text = "然而，此外，与此同时，一方面需要观察，另一方面也要记录。不仅如此，而且还要核对。随着时间变化，进一步检查即可。"
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+        f.write(text)
+        name = f.name
+    try:
+        data = json.loads(run("--json", name))
+        assert all(f["rule"] != "cliche" for f in data["findings"])
+    finally:
+        os.unlink(name)
+
+
+def test_nbsp_is_counted_separately_not_zero_width():
+    import tempfile, os
+    text = "甲\u00a0乙\u00a0丙"
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+        f.write(text)
+        name = f.name
+    try:
+        data = json.loads(run("--json", name))
+        assert all(f["rule"] != "zero_width" for f in data["findings"])
+        assert data["结构信号"]["special_whitespace"]["U+00A0 不换行空格"] == 2
+        assert data["分类统计"]["verified_anomaly"] == 0
+    finally:
+        os.unlink(name)
+
+
+def test_generator_note_fix_does_not_recommend_clearing_metadata():
+    data = json.loads(run("--json", str(ROOT/"examples/ai-ish.docx")))
+    finding = next(f for f in data["findings"] if f["rule"] == "generator_note")
+    assert "清空" not in finding["fix"]
+    assert "核实" in finding["fix"]

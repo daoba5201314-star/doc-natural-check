@@ -53,6 +53,7 @@ def test_mcp_endpoint_fails_closed_without_service_token(monkeypatch):
 
 def test_mcp_tool_is_discoverable_and_callable_through_protocol(monkeypatch):
     import asyncio
+    import json
     from mcp import Client
 
     def fake_audit(path, mode, ignore, rules_path):
@@ -73,7 +74,8 @@ def test_mcp_tool_is_discoverable_and_callable_through_protocol(monkeypatch):
                 },
             )
             assert result.is_error is False
-            assert result.structured_content["filename"] == "report.txt"
-            assert result.structured_content["report"]["score"]["overall"] == 88
+            payload = json.loads(result.content[0].text)
+            assert payload["filename"] == "report.txt"
+            assert payload["report"]["score"]["overall"] == 88
 
     asyncio.run(exercise())

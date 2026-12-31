@@ -111,6 +111,9 @@ def read_ooxml(path):
                 xml = z.read(sh).decode("utf-8", "ignore")
                 texts.extend(re.findall(r'<t[^>]*>([^<]*)</t>', xml))
                 signals["hidden_rows"] = signals.get("hidden_rows", 0) + xml.count('hidden="1"')
+                errs = re.findall(r'<c r="([A-Z]+\d+)"[^>]*>(?:<f[^>]*>[^<]*</f>)?<v>(#\w+[!?/]*)</v>', xml)
+                signals.setdefault("formula_error_cells", []).extend(
+                    {"part": sh, "cell": c, "value": v} for c, v in errs)
                 signals["formula_errors"] = signals.get("formula_errors", 0) + sum(
                     xml.count(e) for e in ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?"))
                 signals["data_validations"] = signals.get("data_validations", 0) + xml.count("<dataValidation ")
@@ -139,9 +142,12 @@ def read_ooxml(path):
                 xml = z.read(n).decode("utf-8", "ignore")
                 texts.extend(re.findall(r"<a:t>([^<]*)</a:t>", xml))
             hidden = 0
-            for sl in slides:
+            hidden_list = []
+            for i, sl in enumerate(slides, 1):
                 if 'show="0"' in z.read(sl).decode("utf-8", "ignore")[:2000]:
                     hidden += 1
+                    hidden_list.append({"slide": i, "part": sl})
+            signals["hidden_slide_list"] = hidden_list
             signals["hidden_slides"] = hidden
             pics = charts = 0
             for sl in slides:
@@ -300,14 +306,23 @@ def check(path, mode="report", ignore=(), rules_path=None):
         add("low", "style", "empty_paragraphs",
             f"空段落 {sig['empty_paragraphs']} 个", "用段落间距代替空段落排版")
     if sig.get("formula_errors"):
-        add("medium", "hard", "formula_errors",
-            f"公式错误值 {sig['formula_errors']} 处", "检查公式引用与除零")
+        if "formula_errors" not in ignore and "formula_errors" not in disabled:
+            findings.append(finding(
+                "medium", "hard", "formula_errors",
+                f"公式错误值 {sig['formula_errors']} 处", "检查公式引用与除零",
+                {"file_type": "xlsx",
+                 "locations": sig.get("formula_error_cells", [])}))
     if sig.get("hidden_sheets"):
         add("low", "style", "hidden_sheets",
             f"隐藏工作表 {sig['hidden_sheets']} 个", "确认隐藏表是否应随文件交付")
     if sig.get("hidden_slides"):
-        add("low", "style", "hidden_slides",
-            f"隐藏幻灯片 {sig['hidden_slides']} 页", "确认隐藏页是否应随文件交付")
+        if "hidden_slides" not in ignore and "hidden_slides" not in disabled:
+            findings.append(finding(
+                "low", "style", "hidden_slides",
+                f"隐藏幻灯片 {sig['hidden_slides']} 页",
+                "确认隐藏页是否应随文件交付",
+                {"file_type": "pptx",
+                 "locations": sig.get("hidden_slide_list", [])}))
     if sig.get("shapes_off_slide"):
         add("low", "style", "shapes_off_slide",
             f"形状超出页面 {sig['shapes_off_slide']} 个", "检查元素位置是否越界")

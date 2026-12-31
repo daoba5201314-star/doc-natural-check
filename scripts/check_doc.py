@@ -199,7 +199,7 @@ def finding(level, kind, rule, detail, fix, location=None):
     category, confidence = CATEGORY.get(rule, ("quality_warning", "low"))
     return {"code": rule, "severity": level, "confidence": confidence,
             "category": category, "layer": layer,
-            "message": detail, "location": location, "evidence": detail,
+            "message": detail, "location": location, "evidence": None,
             "fix": fix,
             "level": level, "kind": kind, "rule": rule, "detail": detail}
 
@@ -236,13 +236,20 @@ def check(path, mode="report", ignore=(), rules_path=None):
         if text.count(ch):
             hits = [{"paragraph": i + 1, "count": t.count(ch)}
                     for i, t in enumerate(paras) if ch in t]
+            ctx = next((t[:60] for t in paras if ch in t), None)
             if "zero_width" not in ignore and "zero_width" not in disabled:
                 findings.append(finding(
                     "high", "hard", "zero_width",
                     f"含 {name} ×{text.count(ch)}",
                     "删除不可见字符后重新粘贴为纯文本",
                     {"file_type": path.suffix.lower().lstrip("."),
-                     "locations": hits} if hits else None))
+                     "locations": hits,
+                     "match_count": text.count(ch),
+                     "located_count": sum(h["count"] for h in hits),
+                     "location_complete": sum(h["count"] for h in hits) == text.count(ch)}
+                    if hits else None))
+                findings[-1]["evidence"] = {
+                    "unicode": name.split()[0], "context": ctx}
     for r in rules["residue"]:
         if r in text:
             add("high", "hard", "residue", f"含聊天残留: {r}",

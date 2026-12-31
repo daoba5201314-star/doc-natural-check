@@ -94,3 +94,11 @@ def test_rejects_invalid_mode(monkeypatch):
         files={"file": ("sample.txt", b"hello", "text/plain")},
     )
     assert response.status_code == 422
+
+
+def test_private_web_upload_page_is_served():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "受邀测试入口" in response.text
+    assert "Authorization" in response.text

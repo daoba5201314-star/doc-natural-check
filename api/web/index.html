@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>doc-natural-check 文档审计</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { max-width: 760px; margin: 0 auto; padding: 28px 18px 56px; line-height: 1.6; }
+    h1 { line-height: 1.25; }
+    .muted { opacity: .75; }
+    form { display: grid; gap: 14px; margin: 24px 0; }
+    label { display: grid; gap: 6px; font-weight: 600; }
+    input, select, button { font: inherit; padding: 11px; border-radius: 8px; border: 1px solid #8888; }
+    button { cursor: pointer; font-weight: 700; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .notice { border: 1px solid #8888; border-radius: 10px; padding: 12px 14px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; border-radius: 10px; background: #8882; }
+    #status { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>doc-natural-check</h1>
+    <p>中文 Office 文档质量与异常痕迹审计。只读处理，不修改原始文件。</p>
+    <div class="notice">
+      <strong>受邀测试入口</strong>
+      <p class="muted">此页面需要测试访问令牌。请勿把令牌发到群聊或公开页面。当前服务不提供个人账户和自助注册。</p>
+      <p class="muted">支持 DOCX、XLSX、PPTX、TXT、MD；单个文件最大 20 MiB。文件仅用于本次审计，处理结束后删除临时文件。</p>
+    </div>
+    <form id="audit-form">
+      <label>测试访问令牌
+        <input id="token" type="password" autocomplete="off" required placeholder="Bearer Token（只在本次请求中使用）">
+      </label>
+      <label>选择文档
+        <input id="file" type="file" accept=".docx,.xlsx,.pptx,.txt,.md" required>
+      </label>
+      <label>审计场景
+        <select id="mode">
+          <option value="report">报告（默认）</option>
+          <option value="academic">学术文稿</option>
+          <option value="casual">日常文稿</option>
+        </select>
+      </label>
+      <button id="submit" type="submit">开始只读审计</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="result-section" hidden>
+      <h2>审计结果</h2>
+      <pre id="result"></pre>
+    </section>
+    <p class="muted">审计评分是固定规则的质量参考，不是 AI 生成概率，也不能单独证明作者身份或创作过程。请勿上传不适合交由第三方处理的敏感文件。</p>
+  </main>
+  <script>
+    const form = document.getElementById("audit-form");
+    const tokenInput = document.getElementById("token");
+    const fileInput = document.getElementById("file");
+    const modeInput = document.getElementById("mode");
+    const button = document.getElementById("submit");
+    const status = document.getElementById("status");
+    const resultSection = document.getElementById("result-section");
+    const result = document.getElementById("result");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const token = tokenInput.value.trim();
+      const file = fileInput.files && fileInput.files[0];
+      if (!token || !file) return;
+      if (file.size > 20 * 1024 * 1024) {
+        status.textContent = "文件超过 20 MiB 限制，请选择较小的文件。";
+        return;
+      }
+
+      const body = new FormData();
+      body.append("file", file, file.name);
+      button.disabled = true;
+      status.textContent = "正在审计，请稍候……";
+      resultSection.hidden = true;
+      result.textContent = "";
+
+      try {
+        const response = await fetch("/v1/audits?mode=" + encodeURIComponent(modeInput.value), {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + token },
+          body
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || "请求失败（HTTP " + response.status + "）");
+        }
+        result.textContent = JSON.stringify(data, null, 2);
+        resultSection.hidden = false;
+        status.textContent = "审计完成。";
+      } catch (error) {
+        status.textContent = "审计未完成：" + (error && error.message ? error.message : "网络错误");
+      } finally {
+        tokenInput.value = "";
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

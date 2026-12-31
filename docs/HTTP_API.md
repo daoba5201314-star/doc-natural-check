@@ -36,6 +36,21 @@ uvicorn api.app:app --host 127.0.0.1 --port 8000
 
 Configure an MCP client to connect to `/mcp` and send the bearer token in its HTTP Authorization header. Do not paste service tokens into public Skill files, source code, issue reports, or screenshots.
 
+## Private beta web upload
+
+The root page `/` serves a minimal, dependency-free upload interface for
+invited testers. It asks for the current Bearer Token at request time and
+sends it only in the `Authorization` header. The page does not save the token
+to browser storage. It supports the same file types and 20 MiB limit as the
+HTTP API.
+
+This is a private beta interface, not public self-service registration:
+- testers must receive a token through a private channel;
+- the current server token is shared by the beta environment;
+- do not publish the token in a Skill or give it to unknown users;
+- per-user accounts, revocation, quotas, and durable rate limiting are not
+  implemented yet.
+
 ## Render Blueprint
 
 The repository includes `render.yaml` for a free Singapore Web Service. Create the service from the repository Blueprint and set `DOC_NATURAL_CHECK_API_TOKEN` as a secret environment variable when prompted. Do not expose audit endpoints before setting a strong random token.

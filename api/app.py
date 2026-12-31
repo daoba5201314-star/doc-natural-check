@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from fastapi import FastAPI, File, Header, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from api.mcp_lifecycle import lifespan as mcp_lifespan
@@ -101,6 +101,11 @@ async def request_size_guard(request: Request, call_next):
         except ValueError:
             return JSONResponse(status_code=400, content={"detail": "Content-Length 无效"})
     return await call_next(request)
+
+
+@app.get("/", include_in_schema=False)
+async def web_upload_page():
+    return FileResponse(Path(__file__).resolve().parent / "web" / "index.html")
 
 
 @app.get("/healthz")

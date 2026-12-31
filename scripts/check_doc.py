@@ -105,6 +105,7 @@ def read_ooxml(path):
             if "xl/workbook.xml" in names:
                 wb = z.read("xl/workbook.xml").decode("utf-8", "ignore")
                 signals["hidden_sheets"] = wb.count('state="hidden"') + wb.count('state="veryHidden"')
+                signals["sheet_names"] = re.findall(r'<sheet name="([^"]+)"', wb)
             signals["formula_cells"] = formulas
             signals["value_cells"] = values
             for sh in sheets:

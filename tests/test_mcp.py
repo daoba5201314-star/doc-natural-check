@@ -9,12 +9,13 @@ def test_mcp_audit_document_rejects_invalid_input():
     assert mcp_server.audit_document("a.txt", "", "report")["error"]
     assert mcp_server.audit_document("a.pdf", "aGVsbG8=", "report")["error"]
     assert mcp_server.audit_document("a.txt", "aGVsbG8=", "unknown")["error"]
+    assert mcp_server.audit_document("a.txt", "aGVsbG8=", "report", "fr")["error"]
 
 
 def test_mcp_audit_document_uses_shared_core_and_cleans_temp(monkeypatch):
     observed = {}
 
-    def fake_audit(path, mode, ignore, rules_path):
+    def fake_audit(path, mode, ignore, rules_path, output_language="zh"):
         observed["path"] = Path(path)
         observed["mode"] = mode
         assert Path(path).read_bytes() == b"hello document"
@@ -25,6 +26,7 @@ def test_mcp_audit_document_uses_shared_core_and_cleans_temp(monkeypatch):
         "folder/student.txt",
         base64.b64encode(b"hello document").decode("ascii"),
         "academic",
+        "en",
     )
 
     assert result["filename"] == "student.txt"
@@ -71,6 +73,7 @@ def test_mcp_tool_is_discoverable_and_callable_through_protocol(monkeypatch):
                     "filename": "report.txt",
                     "content_base64": base64.b64encode(b"sample").decode("ascii"),
                     "mode": "report",
+                    "output_language": "en",
                 },
             )
             assert result.is_error is False

@@ -137,7 +137,7 @@ def audit_document(
             temp.write(content)
 
         try:
-            _validate_ooxml(temp_path, extension)
+            _validate_ooxml(temp_path, extension, output_language)
         except Exception as exc:
             from fastapi import HTTPException
 

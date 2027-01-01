@@ -19,7 +19,7 @@ jobs:
       - name: Core unit tests
         run: |
           pip install pytest
-          pytest tests/test_check_doc.py -q
+          pytest tests/test_check_doc.py tests/test_libreoffice_samples.py -q
 
   api-test:
     runs-on: ubuntu-22.04

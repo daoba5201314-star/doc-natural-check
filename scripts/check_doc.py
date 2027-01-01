@@ -469,7 +469,140 @@ def check(path, mode="report", ignore=(), rules_path=None):
 
 
 
-def audit_file(path, mode="report", ignore=(), rules_path=None):
+
+OUTPUT_LANGUAGES = {"zh", "en"}
+
+_EN_MESSAGES = {
+    "zero_width": "Invisible Unicode characters were found in the document.",
+    "residue": "A possible chat or tool residue marker was found.",
+    "generator_author": "The document creator field appears to contain a software-library name.",
+    "template_date": "The creation timestamp resembles a template date and should be verified.",
+    "generator_note": "The document description contains a generator-related note.",
+    "zero_edit_time": "The recorded editing time is zero although the document has substantial text.",
+    "space_mix": "Half-width and full-width spaces are mixed in the document.",
+    "hardcoded_values": "The spreadsheet contains many value cells but no detected formulas; this may be normal for a data-only sheet.",
+    "uniform_layout": "The slides have an identical number of shapes, which may indicate a repetitive layout.",
+    "cliche": "Frequent formulaic Chinese phrases were detected.",
+    "cliche_en": "Weighted English style-phrase signals exceeded the selected threshold.",
+    "uniform": "Paragraph lengths are unusually similar.",
+    "hidden_text": "Hidden text runs were detected.",
+    "heading_skip": "The heading hierarchy appears to skip one or more levels.",
+    "revisions": "Unaccepted tracked changes were detected.",
+    "comments_left": "The document contains comments.",
+    "empty_paragraphs": "The document contains multiple empty paragraphs.",
+    "formula_errors": "Spreadsheet formula error values were detected.",
+    "hidden_sheets": "The workbook contains hidden worksheets.",
+    "hidden_slides": "The presentation contains hidden slides.",
+    "shapes_off_slide": "Some presentation shapes extend beyond the slide boundaries.",
+    "font_mix": "The document uses a relatively large variety of Latin-script fonts.",
+    "emdash": "The document contains frequent em dashes or Chinese em dashes.",
+    "parse_error": "The document could not be parsed reliably.",
+}
+_EN_FIXES = {
+    "zero_width": "Verify each reported location. Remove invisible characters only if they are unintended, then audit the file again.",
+    "residue": "Verify the context and remove unintended chat or tool residue. Review tracking parameters in links where appropriate.",
+    "generator_author": "Verify the document's actual origin and creator information. Do not falsify metadata.",
+    "template_date": "Verify the source template and timestamp. Do not change the date to make the file appear human-created.",
+    "generator_note": "Verify the note's origin and purpose. Correct it only if it is factually wrong.",
+    "zero_edit_time": "Verify the document export workflow. Do not fabricate editing time.",
+    "space_mix": "Use consistent spacing where appropriate; use paragraph formatting rather than repeated spaces for indentation.",
+    "hardcoded_values": "Where cells represent derived totals or averages, consider using formulas. Data-only tables may be appropriate.",
+    "uniform_layout": "Review whether key slides would benefit from a more varied layout.",
+    "cliche": "Treat this as a low-confidence style hint. Review context and repetition; do not mechanically replace phrases.",
+    "cliche_en": "Treat this as a low-confidence style hint. Review context and repetition; do not mechanically replace words.",
+    "uniform": "Review paragraph rhythm for readability. Similar paragraph lengths may be intentional.",
+    "hidden_text": "Verify whether the hidden text is intentional before delivery.",
+    "heading_skip": "Review heading levels and use a consistent hierarchy.",
+    "revisions": "Review tracked changes and accept or reject them as appropriate before delivery.",
+    "comments_left": "Review whether comments should remain in the delivered document.",
+    "empty_paragraphs": "Use paragraph spacing instead of empty paragraphs when appropriate.",
+    "formula_errors": "Inspect the reported cells and verify formula references and division operations.",
+    "hidden_sheets": "Verify whether hidden worksheets should be included in the delivered workbook.",
+    "hidden_slides": "Verify whether hidden slides should remain in the delivered presentation.",
+    "shapes_off_slide": "Review the positions of elements that extend beyond slide boundaries.",
+    "font_mix": "Review font consistency where it affects readability.",
+    "emdash": "Review punctuation for readability; do not change punctuation mechanically.",
+    "parse_error": "Check whether the file is damaged or uses an unsupported/non-standard OOXML structure.",
+}
+_EN_ERRORS = (
+    ("不支持的审计模式", "Unsupported audit mode"),
+    ("文件不存在", "File not found"),
+    ("不支持的扩展名", "Unsupported file extension"),
+    ("文件超过200MB，跳过以防资源耗尽", "File exceeds 200 MB and was skipped to prevent resource exhaustion"),
+    ("文件解析失败", "Document parsing failed"),
+    ("读取失败", "Document could not be read"),
+)
+
+
+def localize_report(report, output_language="zh"):
+    """Add localized presentation fields while preserving the stable legacy schema."""
+    if output_language not in OUTPUT_LANGUAGES:
+        raise ValueError("output_language must be 'zh' or 'en'")
+    result = dict(report)
+    result["output_language"] = output_language
+    if output_language == "zh":
+        result["localized"] = {
+            "language": "zh",
+            "summary": "审计完成。" if not report.get("error") else "审计未能完成。",
+            "error": report.get("error"),
+            "findings": [
+                {"code": f.get("code", f.get("rule")),
+                 "severity": f.get("severity", f.get("level")),
+                 "category": f.get("category"), "layer": f.get("layer"),
+                 "message": f.get("message", f.get("detail", "")),
+                 "fix": f.get("fix", ""),
+                 "location": f.get("location"), "evidence": f.get("evidence")}
+                for f in report.get("findings", [])
+            ],
+        }
+        return result
+
+    error = report.get("error")
+    if error:
+        translated_error = error
+        for source, target in _EN_ERRORS:
+            if error.startswith(source):
+                translated_error = target + error[len(source):]
+                break
+    else:
+        translated_error = None
+    findings = []
+    for item in report.get("findings", []):
+        code = item.get("code", item.get("rule", ""))
+        original = item.get("message", item.get("detail", ""))
+        message = _EN_MESSAGES.get(code, "A document quality signal was detected.")
+        if code == "residue":
+            marker = original.split(":", 1)[-1].strip()
+            if marker:
+                message += " Marker: " + marker
+        elif code == "zero_width" and item.get("evidence", {}).get("unicode"):
+            message += " Unicode: " + item["evidence"]["unicode"] + "."
+        findings.append({
+            "code": code,
+            "severity": item.get("severity", item.get("level")),
+            "category": item.get("category"),
+            "layer": item.get("layer"),
+            "message": message,
+            "fix": _EN_FIXES.get(code, "Review the evidence and verify the finding in the original document."),
+            "location": item.get("location"),
+            "evidence": item.get("evidence"),
+            "original_message": original,
+        })
+    return {
+        **result,
+        "localized": {
+            "language": "en",
+            "summary": (
+                f"Audit completed: {len(findings)} finding(s) reported."
+                if not error else "The audit could not be completed."
+            ),
+            "error": translated_error,
+            "findings": findings,
+        },
+    }
+
+
+def audit_file(path, mode="report", ignore=(), rules_path=None, output_language="zh"):
     """Return a structured audit report for one file.
 
     This is the stable in-process entry point used by the HTTP and MCP
@@ -477,32 +610,36 @@ def audit_file(path, mode="report", ignore=(), rules_path=None):
     to the source document.
     """
     path = Path(path)
+    if output_language not in OUTPUT_LANGUAGES:
+        return {"file": str(path), "error": "output_language must be zh or en", "findings": []}
     if mode not in MODES:
-        return {"file": str(path), "error": f"不支持的审计模式: {mode}", "findings": []}
+        return localize_report({"file": str(path), "error": f"不支持的审计模式: {mode}", "findings": []}, output_language)
     if not path.exists():
-        return {"file": str(path), "error": "文件不存在", "findings": []}
+        return localize_report({"file": str(path), "error": "文件不存在", "findings": []}, output_language)
     if path.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".txt", ".md"):
-        return {"file": str(path), "error": f"不支持的扩展名: {path.suffix}", "findings": []}
+        return localize_report({"file": str(path), "error": f"不支持的扩展名: {path.suffix}", "findings": []}, output_language)
     try:
         if path.stat().st_size > 200 * 1024 * 1024:
-            return {"file": str(path), "error": "文件超过200MB，跳过以防资源耗尽", "findings": []}
+            return localize_report({"file": str(path), "error": "文件超过200MB，跳过以防资源耗尽", "findings": []}, output_language)
         report = check(path, mode, tuple(ignore), rules_path)
         parse_error = report.get("结构信号", {}).get("parse_error")
         if parse_error:
-            return {
+            return localize_report({
                 "file": str(path),
                 "error": f"文件解析失败: {parse_error}",
                 "findings": [],
-            }
-        return report
+            }, output_language)
+        return localize_report(report, output_language)
     except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-        return {"file": str(path), "error": f"读取失败: {exc}", "findings": []}
+        return localize_report({"file": str(path), "error": f"读取失败: {exc}", "findings": []}, output_language)
 
 
 def main():
     ap = argparse.ArgumentParser(description="中英文文档自然度检查（只读审计）")
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--output-language", choices=sorted(OUTPUT_LANGUAGES), default="zh",
+                    help="localized presentation language: zh or en (default: zh)")
     ap.add_argument("--mode", choices=list(MODES), default="report")
     ap.add_argument("--rules", type=Path, default=None)
     ap.add_argument("--strict", action="store_true", help="存在 high 级别问题时返回非 0")
@@ -514,24 +651,24 @@ def main():
     for raw in args.paths:
         path = Path(raw)
         if not path.exists():
-            reports.append({"file": raw, "error": "文件不存在", "findings": []})
+            reports.append(localize_report({"file": raw, "error": "文件不存在", "findings": []}, args.output_language))
             continue
         if path.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".txt", ".md"):
-            reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
+                            "findings": []}, args.output_language))
             continue
         if path.stat().st_size > 200 * 1024 * 1024:
-            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
+                            "findings": []}, args.output_language))
             continue
         try:
-            reports.append(check(path, args.mode, ignore, args.rules))
+            reports.append(localize_report(check(path, args.mode, ignore, args.rules), args.output_language))
         except ValueError as exc:
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
         except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-            reports.append({"file": raw, "error": f"读取失败: {exc}",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": f"读取失败: {exc}",
+                            "findings": []}, args.output_language))
     if args.json:
         payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -539,8 +676,20 @@ def main():
             return 1
         return 0
     for report in reports:
-        if False:
-            pass
+        if args.output_language == "en":
+            print(f"== {report['file']} (mode={args.mode}; document language={report.get('language', 'unknown')}) ==")
+            localized = report.get("localized", {})
+            if "error" in report:
+                print("Error: " + (localized.get("error") or report["error"]))
+                continue
+            print(localized.get("summary", "Audit completed."))
+            for item in localized.get("findings", []):
+                print(f"[{item.get('severity')}] {item.get('message')}")
+                if item.get("location"):
+                    print("    Location: " + str(item["location"]))
+                print("    Recommendation: " + item.get("fix", ""))
+            if not localized.get("findings"):
+                print("No notable signals were found.")
         else:
             print(f"== {report['file']} (mode={args.mode}) ==")
             if "error" in report:
@@ -552,8 +701,7 @@ def main():
                 print(f"[{f['level']}] {f['detail']}")
                 if f.get("location"):
                     print(f"    位置: {f['location']}")
-                print(
-                      f"    修复: {f['fix']}")
+                print(f"    修复: {f['fix']}")
             if not report["findings"]:
                 print("未发现明显痕迹。")
         if args.strict and any(f["level"] == "high" for f in report["findings"]):

@@ -120,6 +120,7 @@ async def capabilities():
         "supported_extensions": sorted(ALLOWED_EXTENSIONS),
         "max_upload_bytes": MAX_UPLOAD_BYTES,
         "modes": ["academic", "report", "casual"],
+        "output_languages": ["zh", "en"],
         "authentication": "bearer",
         "source_documents_modified": False,
     }
@@ -129,6 +130,7 @@ async def capabilities():
 async def create_audit(
     file: UploadFile = File(...),
     mode: str = Query("report", pattern="^(academic|report|casual)$"),
+    output_language: str = Query("zh", pattern="^(zh|en)$"),
     authorization: Optional[str] = Header(default=None),
 ):
     _require_token(authorization)
@@ -155,21 +157,30 @@ async def create_audit(
             raise HTTPException(status_code=422, detail="上传文件为空")
 
         _validate_ooxml(temp_path, extension)
-        report = await run_in_threadpool(audit_file, temp_path, mode, (), None)
+        report = await run_in_threadpool(audit_file, temp_path, mode, (), None, output_language)
         # The core report contains its local path; replace it before returning anything.
         if isinstance(report, dict):
             report["file"] = filename
         if report.get("error"):
-            raise HTTPException(status_code=422, detail=report["error"])
+            detail = (report.get("localized", {}).get("error")
+                      if output_language == "en" else report["error"])
+            raise HTTPException(status_code=422, detail=detail or report["error"])
+        limitations = (
+            [
+                "The score is a fixed-rule quality reference, not an AI-generation probability.",
+                "Audit findings are signals only; they cannot independently prove authorship or the writing process.",
+            ] if output_language == "en" else [
+                "评分是固定规则质量参考，不是 AI 生成概率。",
+                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
+            ]
+        )
         return {
             "audit_id": audit_id,
             "filename": filename,
             "mode": mode,
+            "output_language": output_language,
             "report": report,
-            "limitations": [
-                "评分是固定规则质量参考，不是 AI 生成概率。",
-                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
-            ],
+            "limitations": limitations,
         }
     finally:
         await file.close()

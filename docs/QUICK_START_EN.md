@@ -50,7 +50,7 @@ The core audit script uses the Python standard library; no additional Python pac
 Replace the example path with the path to your document:
 
 ```bash
-python3 scripts/check_doc.py path/to/document.docx
+python3 scripts/check_doc.py --output-language en path/to/document.docx
 ```
 
 On Windows, if `python3` is not recognized, try:
@@ -62,7 +62,7 @@ py scripts/check_doc.py path/to/document.docx
 ### 3. Choose an audit mode
 
 ```bash
-python3 scripts/check_doc.py --json --mode academic path/to/thesis.docx
+python3 scripts/check_doc.py --json --mode academic --output-language en path/to/thesis.docx
 python3 scripts/check_doc.py --json --mode report path/to/report.docx
 python3 scripts/check_doc.py --json --mode casual path/to/notes.txt
 ```
@@ -74,7 +74,7 @@ python3 scripts/check_doc.py --json --mode casual path/to/notes.txt
 You can ignore selected rule groups when appropriate:
 
 ```bash
-python3 scripts/check_doc.py --ignore cliche,uniform path/to/document.docx
+python3 scripts/check_doc.py --ignore cliche,uniform --output-language en path/to/document.docx
 ```
 
 ## How to read the results
@@ -99,7 +99,7 @@ The script detects the **document language** automatically and applies Chinese r
 
 For example, if you ask in English to audit a Chinese thesis, the document is checked with Chinese rules while the findings are explained in English. Original Chinese evidence should remain visible, with an English explanation alongside it.
 
-Some raw finding messages and CLI errors are not yet fully localized. An AI agent may translate the explanation while preserving original evidence; do not assume every JSON field is already English.
+Choose the presentation language independently with `--output-language zh|en`. The JSON report keeps legacy fields for compatibility and adds a `localized` object. For English output, read `localized.summary`, `localized.error`, and `localized.findings`; original evidence is preserved, and each translated finding includes its original message for traceability. The HTTP API and MCP tool also accept `output_language: "en"`.
 
 ## File privacy
 

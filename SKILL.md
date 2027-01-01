@@ -81,7 +81,7 @@ The script supports .docx, .xlsx, .pptx, .txt, and .md. The core auditor uses th
 1. 确认用户有权上传/检查该文件；提醒用户不要上传不适合交给当前平台处理的敏感资料。
 2. 确认文件格式在支持范围内，并确认审计场景：academic、report 或 casual。用户未指定时默认 report。
 3. 实际运行审计脚本或可用的受信工具，例如：
-   `python3 scripts/check_doc.py --json --mode report <file>`
+   `python3 scripts/check_doc.py --json --mode report --output-language en <file>`
    场景可替换为 academic 或 casual。不要只读本 Skill 后就声称完成审计。
 4. 检查工具是否返回错误；如解析失败、文件不支持或工具不可用，明确说明，不能编造结果。
 5. 根据报告中的等级、规则、证据和位置解释每条重要发现。使用用户交流语言撰写说明；保留原始证据文本，必要时附翻译。
@@ -118,7 +118,7 @@ A useful report should include:
 - Severity, rule, location, evidence, and recommendation for each important finding;
 - Tool errors, uncovered areas, and items requiring human verification.
 
-**重要：当前脚本的部分 finding 文本、错误信息和 CLI 输出仍可能是中文。** 如果用户需要英文结果，而底层工具只返回中文字段/消息，Agent 必须忠实翻译解释并保留原始证据；不得声称底层 JSON 已完成英文本地化。
+**报告语言选项：** CLI 可使用 `--output-language zh|en`；Python API 可使用 `audit_file(..., output_language="en")`；HTTP API 可传 `output_language=en`；MCP 工具可传 `output_language: "en"`。结果保留原有字段以兼容旧调用，并新增 `localized` 对象，其中包含本地化的 summary、error 和 findings。英文说明保留原始证据及 `original_message`，避免丢失可追溯信息。
 
 **Important:** Some finding messages, errors, and CLI output in the current script may still be Chinese. If an English-speaking user needs an English report but the tool returns Chinese messages, translate the explanation faithfully while preserving original evidence. Do not claim that the underlying JSON has been fully localized.
 

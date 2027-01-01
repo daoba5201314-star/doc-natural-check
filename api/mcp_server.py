@@ -147,17 +147,26 @@ def audit_document(
 
         report = audit_file(temp_path, mode, (), None, output_language)
         if report.get("error"):
-            return {"error": report["error"]}
+            detail = (report.get("localized", {}).get("error")
+                      if output_language == "en" else report["error"])
+            return {"error": detail or report["error"]}
         report["file"] = safe_name
+        limitations = (
+            [
+                "The score is a fixed-rule quality reference, not an AI-generation probability.",
+                "Audit findings are signals only; they cannot independently prove authorship or the writing process.",
+            ] if output_language == "en" else [
+                "评分是固定规则质量参考，不是 AI 生成概率。",
+                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
+            ]
+        )
         return {
             "audit_id": str(uuid.uuid4()),
             "filename": safe_name,
             "mode": mode,
+            "output_language": output_language,
             "report": report,
-            "limitations": [
-                "评分是固定规则质量参考，不是 AI 生成概率。",
-                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
-            ],
+            "limitations": limitations,
         }
     except (OSError, zipfile.BadZipFile) as exc:
         return {"error": "document could not be processed: " + type(exc).__name__}

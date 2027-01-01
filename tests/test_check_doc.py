@@ -310,3 +310,13 @@ def test_mixed_language_checks_both():
 def test_chinese_language_detected():
     data = json.loads(run("--json", str(ROOT/"examples/ai-ish.txt")))
     assert data["language"] == "zh"
+
+
+def test_english_cli_output_is_localized(tmp_path):
+    source = tmp_path / "residue.txt"
+    source.write_text("oaicite residue marker", encoding="utf-8")
+    out = run("--output-language", "en", str(source))
+    assert "Audit completed" in out
+    assert "chat or tool residue" in out
+    assert "Recommendation:" in out
+    assert "含聊天残留" not in out

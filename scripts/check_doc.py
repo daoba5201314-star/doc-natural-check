@@ -486,7 +486,15 @@ def audit_file(path, mode="report", ignore=(), rules_path=None):
     try:
         if path.stat().st_size > 200 * 1024 * 1024:
             return {"file": str(path), "error": "文件超过200MB，跳过以防资源耗尽", "findings": []}
-        return check(path, mode, tuple(ignore), rules_path)
+        report = check(path, mode, tuple(ignore), rules_path)
+        parse_error = report.get("结构信号", {}).get("parse_error")
+        if parse_error:
+            return {
+                "file": str(path),
+                "error": f"文件解析失败: {parse_error}",
+                "findings": [],
+            }
+        return report
     except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         return {"file": str(path), "error": f"读取失败: {exc}", "findings": []}
 

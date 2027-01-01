@@ -89,6 +89,7 @@ def audit_document(
     filename: str,
     content_base64: str,
     mode: str = "report",
+    output_language: str = "zh",
 ) -> Dict[str, object]:
     """Audit one uploaded document.
 
@@ -97,6 +98,8 @@ def audit_document(
     """
     if mode not in VALID_MODES:
         return {"error": "mode must be academic, report, or casual"}
+    if output_language not in {"zh", "en"}:
+        return {"error": "output_language must be zh or en"}
     if not isinstance(filename, str) or not filename.strip():
         return {"error": "filename is required"}
     if not isinstance(content_base64, str):
@@ -142,7 +145,7 @@ def audit_document(
                 return {"error": str(exc.detail)}
             raise
 
-        report = audit_file(temp_path, mode, (), None)
+        report = audit_file(temp_path, mode, (), None, output_language)
         if report.get("error"):
             return {"error": report["error"]}
         report["file"] = safe_name

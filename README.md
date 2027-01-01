@@ -8,13 +8,13 @@
 
 ## 一句话部署 / One-sentence install
 
-不用懂 GitHub，不用写代码。把下面这句话复制发给你的 AI agent（Claude Code / Codex / Muse / DeepSeek 等能执行命令的 agent 都行），它会自己装好：
+如果你的 AI agent 支持从 GitHub 安装 Skill，并且有权限访问本地文件或执行命令，通常不需要手动逐条配置。把下面这句话发给它，要求它先检查当前平台的 Skill 安装方式，再按平台规则安装：
 
 ```
 把 https://github.com/daoba5201314-star/doc-natural-check 这个 skill 部署到本地，以后生成或交付 Word/Excel/PPT 文档前，自动用它检查一遍。
 ```
 
-*No GitHub knowledge or coding needed. Copy this sentence to your AI agent (Claude Code, Codex, Muse, DeepSeek, or any agent that can run commands) and it will install itself:*
+*For agents that support GitHub-based Skill installation and can access local files or run commands, this prompt can guide the setup. Ask the agent to check its own platform's installation rules first; support and automation vary by platform:*
 
 ```
 Install the skill at https://github.com/daoba5201314-star/doc-natural-check locally, and automatically run it to check every Word/Excel/PPT document before generating or delivering it.

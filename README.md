@@ -30,7 +30,7 @@ Core auditing uses the Python standard library and has no additional Python pack
 git clone https://github.com/daoba5201314-star/doc-natural-check.git
 cd doc-natural-check
 python3 scripts/check_doc.py path/to/document.docx
-python3 scripts/check_doc.py --json --mode academic path/to/thesis.docx
+python3 scripts/check_doc.py --json --mode academic --output-language en path/to/thesis.docx
 ```
 
 Windows users can try `py` instead of `python3`:
@@ -80,7 +80,7 @@ The document language and the conversation language are independent:
 - Mixed document: apply both Chinese and English text rules.
 - Preserve original evidence excerpts. Translate explanations, not the underlying evidence.
 
-The current script detects document language automatically. Some finding messages and CLI errors are not yet fully localized; an agent can translate them for the user while preserving evidence. This repository does not yet claim that every raw JSON message is available in English.
+The current script detects document language automatically. Select the report presentation language independently with `--output-language zh|en`. The JSON response keeps the legacy fields for compatibility and adds a `localized` object containing a translated summary, errors, finding messages, and recommendations. Original evidence is preserved, and English findings include the original message for traceability. HTTP and MCP adapters expose the same `output_language` option. The document-language detector still selects Chinese/English/mixed audit rules independently of the requested report language.
 
 ## Interpreting results / 如何理解结果
 

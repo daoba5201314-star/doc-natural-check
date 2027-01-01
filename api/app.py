@@ -120,6 +120,7 @@ async def capabilities():
         "supported_extensions": sorted(ALLOWED_EXTENSIONS),
         "max_upload_bytes": MAX_UPLOAD_BYTES,
         "modes": ["academic", "report", "casual"],
+        "output_languages": ["zh", "en"],
         "authentication": "bearer",
         "source_documents_modified": False,
     }
@@ -129,6 +130,7 @@ async def capabilities():
 async def create_audit(
     file: UploadFile = File(...),
     mode: str = Query("report", pattern="^(academic|report|casual)$"),
+    output_language: str = Query("zh", pattern="^(zh|en)$"),
     authorization: Optional[str] = Header(default=None),
 ):
     _require_token(authorization)
@@ -155,7 +157,7 @@ async def create_audit(
             raise HTTPException(status_code=422, detail="上传文件为空")
 
         _validate_ooxml(temp_path, extension)
-        report = await run_in_threadpool(audit_file, temp_path, mode, (), None)
+        report = await run_in_threadpool(audit_file, temp_path, mode, (), None, output_language)
         # The core report contains its local path; replace it before returning anything.
         if isinstance(report, dict):
             report["file"] = filename

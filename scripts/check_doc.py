@@ -654,12 +654,12 @@ def main():
             reports.append(localize_report({"file": raw, "error": "文件不存在", "findings": []}, args.output_language))
             continue
         if path.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".txt", ".md"):
-            reports.append({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": f"不支持的扩展名: {path.suffix}",
+                            "findings": []}, args.output_language))
             continue
         if path.stat().st_size > 200 * 1024 * 1024:
-            reports.append({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": "文件超过200MB，跳过以防资源耗尽",
+                            "findings": []}, args.output_language))
             continue
         try:
             reports.append(localize_report(check(path, args.mode, ignore, args.rules), args.output_language))
@@ -667,8 +667,8 @@ def main():
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
         except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-            reports.append({"file": raw, "error": f"读取失败: {exc}",
-                            "findings": []})
+            reports.append(localize_report({"file": raw, "error": f"读取失败: {exc}",
+                            "findings": []}, args.output_language))
     if args.json:
         payload = reports[0] if len(reports) == 1 else {r["file"]: r for r in reports}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -676,8 +676,20 @@ def main():
             return 1
         return 0
     for report in reports:
-        if False:
-            pass
+        if args.output_language == "en":
+            print(f"== {report['file']} (mode={args.mode}; document language={report.get('language', 'unknown')}) ==")
+            localized = report.get("localized", {})
+            if "error" in report:
+                print("Error: " + (localized.get("error") or report["error"]))
+                continue
+            print(localized.get("summary", "Audit completed."))
+            for item in localized.get("findings", []):
+                print(f"[{item.get('severity')}] {item.get('message')}")
+                if item.get("location"):
+                    print("    Location: " + str(item["location"]))
+                print("    Recommendation: " + item.get("fix", ""))
+            if not localized.get("findings"):
+                print("No notable signals were found.")
         else:
             print(f"== {report['file']} (mode={args.mode}) ==")
             if "error" in report:
@@ -689,8 +701,7 @@ def main():
                 print(f"[{f['level']}] {f['detail']}")
                 if f.get("location"):
                     print(f"    位置: {f['location']}")
-                print(
-                      f"    修复: {f['fix']}")
+                print(f"    修复: {f['fix']}")
             if not report["findings"]:
                 print("未发现明显痕迹。")
         if args.strict and any(f["level"] == "high" for f in report["findings"]):

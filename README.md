@@ -6,6 +6,20 @@
 
 底线：只做审计，不洗元数据伪装手写，不承诺过检测。禁 AI 代写的作业不拿它伪装。
 
+## 一句话部署 / One-sentence install
+
+不用懂 GitHub，不用写代码。把下面这句话复制发给你的 AI agent（Claude Code / Codex / Muse / DeepSeek 等能执行命令的 agent 都行），它会自己装好：
+
+```
+把 https://github.com/daoba5201314-star/doc-natural-check 这个 skill 部署到本地，以后生成或交付 Word/Excel/PPT 文档前，自动用它检查一遍。
+```
+
+*No GitHub knowledge or coding needed. Copy this sentence to your AI agent (Claude Code, Codex, Muse, DeepSeek, or any agent that can run commands) and it will install itself:*
+
+```
+Install the skill at https://github.com/daoba5201314-star/doc-natural-check locally, and automatically run it to check every Word/Excel/PPT document before generating or delivering it.
+```
+
 ## 查什么 / What it checks
 
 | 层 | 检查项 | 方式 |

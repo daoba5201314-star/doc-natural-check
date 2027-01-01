@@ -120,7 +120,7 @@ A useful report should include:
 
 **报告语言选项：** CLI 可使用 `--output-language zh|en`；Python API 可使用 `audit_file(..., output_language="en")`；HTTP API 可传 `output_language=en`；MCP 工具可传 `output_language: "en"`。结果保留原有字段以兼容旧调用，并新增 `localized` 对象，其中包含本地化的 summary、error 和 findings。英文说明保留原始证据及 `original_message`，避免丢失可追溯信息。
 
-**Important:** Some finding messages, errors, and CLI output in the current script may still be Chinese. If an English-speaking user needs an English report but the tool returns Chinese messages, translate the explanation faithfully while preserving original evidence. Do not claim that the underlying JSON has been fully localized.
+When an agent consumes the report, use `localized.findings` and `localized.error` for the requested language. The original fields remain available for backward compatibility; do not mistake them for the localized presentation.
 
 ## 6. 触发条件 / When to use
 

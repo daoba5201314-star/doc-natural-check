@@ -1,6 +1,6 @@
 ---
 name: doc-natural-check
-description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交付前逐项排查。Use when generating or delivering Office documents, or when asked to audit a document for AI traces.
+description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味（中英文双语，自动检测语言），交付前逐项排查。Use when generating or delivering Office documents (Chinese or English), or when asked to audit a document for AI traces.
 ---
 
 # 文档自然度检查
@@ -25,7 +25,7 @@ description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交�
 - 交付前打开"显示所有格式标记"自查一遍
 
 ## 三、文字层
-- 删套话："值得注意的是""综上所述""不仅…而且…"不扎堆
+- 删套话："值得注意的是""综上所述""不仅…而且…"不扎堆；英文文档同理，delve/tapestry/furthermore/it's important to note/pivotal 等 AI 英文套话不扎堆（脚本按语言自动检测，英文走 rules/en_cliches.json 加权计分，混合文档两者都查）
 - 段落长短有变化，不每段等长、每节总分总
 - 破折号、小圆点列表、标题后冒号不过量
 - "然而/此外"等连接词应结合上下文判断逻辑是否成立；常见连接词本身不是异常证据
@@ -51,33 +51,12 @@ description: 检查 Word/Excel/PPT 文档的脚本生成痕迹与 AI 味，交�
 - 触发：生成/交付 Office 文档前；用户要求检查文档 AI 痕迹；用户贴出审计报告求修复。
 - 不触发：纯聊天文本润色；明确禁 AI 代写的作业伪装请求（改为提纲+自写+口头速记）；要求"保证过检测"（说明做不到，只给审计）。
 
-## 托管 MCP 服务（预览）
-
-当当前 Agent 已连接并授权 doc-natural-check 远程 MCP 服务时，优先使用 `audit_document` 工具。服务地址由维护者提供，不能猜测或编造。
-
-工具参数：
-- `filename`：原始文件名，仅用于报告展示，不是路径。
-- `content_base64`：文档二进制内容的标准 Base64 编码。
-- `mode`：academic、report 或 casual。
-
-调用要求：
-1. 仅处理 DOCX、XLSX、PPTX、TXT、MD，单个文件不超过 20 MiB。
-2. 只有当前平台确实能读取用户上传文件的二进制内容时，才可转换为 Base64 并调用工具。
-3. 不要把文件内容放入普通聊天文本，不要把文件上传到任意第三方转换网站。
-4. 不得传入 URL、本地路径、shell 命令或自定义规则路径。
-5. 如果平台不能把附件内容传给 MCP 工具，必须说明当前平台的文件桥接能力不足；不能声称已经完成审计，也不能假装工具已运行。
-6. MCP 连接和访问令牌由用户/平台配置。不得把令牌写入本 Skill、公开提示词、仓库或聊天记录。
-
-当前 MCP 服务是预览能力：使用共享 Bearer Token，适合受控测试，不代表已具备面向公众的个人账户隔离和生产级滥用防护。正式服务地址和用户接入说明发布前，不要把它描述为开箱即用。
-
 ## Agent 标准流程
-1. 若已连接远程 MCP 且平台能提供文件字节，调用 `audit_document` 获取结构化报告。
-2. 否则，若当前环境确实有本地项目代码和 Python 运行能力，再运行 `scripts/check_doc.py --json --mode <场景>`；不要要求普通用户自行安装开发环境，除非用户主动选择本地运行。
-3. 若远程 MCP 未连接且本地运行环境不可用，明确说明目前无法直接执行审计，并指向项目部署/接入说明；不要编造报告。
-4. 元数据异常只报告核实，不修改伪装；文本硬痕迹按修复建议清理；风格提示只改明显扎堆处，不为降分硬改通顺文本。
-5. 排版细节按本 Skill 二、四层人工核（脚本未覆盖项）。
-6. 改完复跑审计确认硬痕迹清零，把报告摘要给用户，不承诺检测结果。
-7. 用户能讲清文档内容，才算交付完成。
+1. 先跑 `scripts/check_doc.py --json --mode <场景>` 拿分级报告，场景选 academic/report/casual。
+2. 元数据异常只报告核实，不修改伪装；文本硬痕迹按修复建议清理；风格提示只改明显扎堆处，不为降分硬改通顺文本。
+3. 排版细节按本 skill 二、四层人工核（脚本未覆盖项）。
+4. 改完复跑脚本确认硬痕迹清零，把报告摘要给用户，不承诺检测结果。
+5. 用户能讲清文档内容，才算交付完成。
 
 ## 项目原则（与 README 一致）
 - 文档质量与异常痕迹审计工具，不是 AI 检测准确率保证工具；不承诺识别 AI 作者，不承诺绕过检测。

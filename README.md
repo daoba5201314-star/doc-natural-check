@@ -1,8 +1,8 @@
 # doc-natural-check
 
-**零依赖 + 只读审计 + 文件属性/排版/文本三层体检。** 交付 Word/Excel/PPT 前，排查脚本生成痕迹与 AI 味，中文场景特化。
+**零依赖 + 只读审计 + 文件属性/排版/文本三层体检。** 交付 Word/Excel/PPT 前，排查脚本生成痕迹与 AI 味，中英文双语支持（自动检测文档语言）。
 
-*Zero-dependency, read-only audit of Office documents: metadata, formatting, and text layers. Tuned for Chinese documents.*
+*Zero-dependency, read-only audit of Office documents: metadata, formatting, and text layers. Supports both Chinese and English documents — language is auto-detected by character ratio; Chinese text is checked against the Chinese cliché list, English text against a weighted English AI-cliché list (`rules/en_cliches.json`: delve, tapestry, furthermore, it's important to note, …), and mixed documents against both. Audit only: no metadata whitewashing, no promise to pass AI detection.*
 
 底线：只做审计，不洗元数据伪装手写，不承诺过检测。禁 AI 代写的作业不拿它伪装。
 
@@ -16,6 +16,7 @@
 | 文本硬痕迹 | 零宽字符（U+200B/U+200C/U+200D/U+FEFF）、聊天残留（`oaicite`、`utm_source=chatgpt`） | [脚本支持] |
 | 特殊空白 | U+00A0 不换行空格单独计数，不作为零宽字符或异常证据 | [脚本支持] |
 | 文本风格 | 少量固定套语频次、段落长度均匀、破折号偏多（低置信度提示，不代表 AI 生成） | [脚本支持] |
+| 英文风格 | English AI clichés 加权计分（delve/tapestry/furthermore/pivotal…，`rules/en_cliches.json`），按语言自动启用 | [脚本支持] |
 
 ## 快速开始 / Quick start
 
@@ -30,57 +31,6 @@ python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 
 `--mode`：`academic` 学术文（套话容忍高）/ `report` 报告（默认）/ `casual` 日常文。
 `--ignore`：逗号分隔规则名，过滤不想看的提示。
-
-### Python 函数接口（Phase 5）
-
-除命令行外，也可以直接在 Python 程序中调用同一套审计逻辑：
-
-```python
-from scripts.check_doc import audit_file
-
-report = audit_file("作业.docx", mode="academic")
-if "error" in report:
-    print(report["error"])
-else:
-    print(report["score"]["overall"])
-    for finding in report["findings"]:
-        print(finding["message"], finding.get("location"))
-```
-
-`audit_file(path, mode="report", ignore=(), rules_path=None)` 接收本地文件路径并返回结构化字典。它只读取文件，不修改源文件；缺失文件、不支持的格式、超大文件和读取错误会返回包含 `error` 的结果。非法模式或自定义规则文件配置错误会抛出 `ValueError`。该接口与 CLI 共用同一个审计入口。
-
-### 云端 HTTP API 与远程 MCP（预览）
-
-项目已提供可部署的 HTTP API 和 Streamable HTTP MCP 适配层。MCP 工具名为 `audit_document`，可将文档内容交给同一套只读审计核心处理。
-
-当前状态：
-- 代码已合并，CI 包含 API、MCP 协议和真实本地 HTTP 往返测试。
-- Render 新加坡免费部署 Blueprint 已准备，但服务尚未公开部署。
-- 当前 MCP 使用 Bearer Token 和 Base64 文件内容桥接；平台必须支持远程 MCP、自定义 Header，并能读取上传附件的二进制内容。
-- 共享令牌仅适合受控测试，不是面向公众的个人账户授权方案。
-- 尚未提供可直接使用的公网 MCP 地址，也没有承诺所有 AI 平台都支持一键安装。
-- 已增加受邀测试网页入口（`/`），但仍需私下提供共享测试令牌；不是公开注册服务。
-
-部署和平台能力说明：
-- [HTTP API 与 MCP 部署说明](docs/HTTP_API.md)
-- [AI Agent 平台兼容说明](docs/PLATFORM_COMPATIBILITY.md)
-
-普通用户不需要安装 Python 或 Node.js；但在维护者完成云端部署、公开服务地址并提供安全授权前，不能直接使用远程服务。
-
-### 评分、报告与批量审计
-
-```bash
-# 对单个文档生成 JSON 与独立 HTML 报告
-python3 scripts/check_doc.py --html --json 作业.docx
-
-# 扫描目录（含子目录），生成 audit-reports/audit-report.json
-python3 scripts/check_doc.py --recursive --json ./待检查文件夹
-
-# 将本次审计与历史 JSON 报告比较，输出 audit-comparison.json
-python3 scripts/check_doc.py --json --compare audit-reports/audit-report.json 作业.docx
-```
-
-报告默认写入 `audit-reports/`，可用 `--out-dir` 指定目录。四维评分包括文档完整性、来源可追溯性、结构质量和写作质量；分数是固定规则扣分后的质量参考，不是 AI 生成概率，也不代表作者身份判断。HTML 报告会展示各维度分数、问题位置和建议。
 
 终端输出示例：
 
@@ -101,7 +51,7 @@ python3 scripts/check_doc.py --json --compare audit-reports/audit-report.json �
 
 ## 扩充规则 / Contributing
 
-套话词典、残留标记、零宽字符都在 `rules/default_rules.json`，欢迎 PR 扩充。提 PR 前跑 `pytest tests/ -q`。
+中文套话词典、残留标记、零宽字符在 `rules/default_rules.json`；英文套话在 `rules/en_cliches.json`（带权重与分类）。欢迎 PR 扩充。提 PR 前跑 `pytest tests/ -q`。
 
 ## License
 

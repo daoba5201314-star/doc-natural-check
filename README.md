@@ -25,8 +25,8 @@ Install the skill at https://github.com/daoba5201314-star/doc-natural-check loca
 | 层 | 检查项 | 方式 |
 |---|---|---|
 | 文件属性 | 作者是 `python-docx`、创建时间 2013 年、编辑时间 0、备注含生成器说明 | [脚本支持] docx/xlsx/pptx |
-| 排版结构 | 半角/全角空格混用、xlsx 数值无公式硬编码、pptx 版式全同 | [脚本支持] |
-| 排版细节 | 空回车撑间距、标题样式全套、字体断层、手敲编号、表格列宽均分 | [Agent 规则] SKILL.md |
+| 排版结构 | 半角/全角空格混用、xlsx 数值无公式硬编码、pptx 版式与内容不匹配 | [脚本支持] |
+| 排版细节 | 空回车撑间距、标题层级混乱、字体断层、手敲编号、表格列宽不合理 | [Agent 规则] SKILL.md |
 | 文本硬痕迹 | 零宽字符（U+200B/U+200C/U+200D/U+FEFF）、聊天残留（`oaicite`、`utm_source=chatgpt`） | [脚本支持] |
 | 特殊空白 | U+00A0 不换行空格单独计数，不作为零宽字符或异常证据 | [脚本支持] |
 | 文本风格 | 少量固定套语频次、段落长度均匀、破折号偏多（低置信度提示，不代表 AI 生成） | [脚本支持] |
@@ -65,7 +65,7 @@ python3 scripts/check_doc.py --ignore cliche,uniform 报告.docx
 
 完整样例见 `examples/report.md` 与 `examples/report.json`，示例文档由 `examples/make_example.py` 手写 OOXML 构造。
 
-**测试范围说明：** 当前测试包含手写 ZIP/OOXML 夹具和项目生成的示例文件，用于验证解析逻辑与规则行为；它们不等同于 Microsoft Word、Excel、PowerPoint 或 LibreOffice 实际保存文件的兼容性验证。本仓库目前没有声称已完成真实 Office 软件样本的系统测试。
+**测试范围说明：** 测试包含手写 ZIP/OOXML 夹具、项目生成的示例文件，以及 LibreOffice headless 实际保存的 docx/xlsx/pptx 正常样本（`examples/make_libreoffice_samples.py` 生成，`tests/test_libreoffice_samples.py` 验证不误报硬痕迹、不崩溃；本机无 LibreOffice 时该组测试跳过）。这只覆盖 LibreOffice 生成样本，不等同于 Microsoft Word、Excel、PowerPoint 实际保存文件的系统兼容性验证。
 
 ## 扩充规则 / Contributing
 

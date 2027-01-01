@@ -32,6 +32,10 @@ Install the skill at https://github.com/daoba5201314-star/doc-natural-check loca
 | 文本风格 | 少量固定套语频次、段落长度均匀、破折号偏多（低置信度提示，不代表 AI 生成） | [脚本支持] |
 | 英文风格 | English AI clichés 加权计分（delve/tapestry/furthermore/pivotal…，`rules/en_cliches.json`），按语言自动启用 | [脚本支持] |
 
+## 新手指南 / Beginner guide
+
+第一次使用？先看 [中文新手快速上手指南](docs/QUICK_START_CN.md)，里面有 AI Agent 安装、电脑本地运行和结果解读说明。
+
 ## 快速开始 / Quick start
 
 ```bash

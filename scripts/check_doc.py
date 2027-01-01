@@ -468,6 +468,29 @@ def check(path, mode="report", ignore=(), rules_path=None):
             "findings": findings}
 
 
+
+def audit_file(path, mode="report", ignore=(), rules_path=None):
+    """Return a structured audit report for one file.
+
+    This is the stable in-process entry point used by the HTTP and MCP
+    adapters. It shares the same implementation as the CLI and never writes
+    to the source document.
+    """
+    path = Path(path)
+    if mode not in MODES:
+        return {"file": str(path), "error": f"不支持的审计模式: {mode}", "findings": []}
+    if not path.exists():
+        return {"file": str(path), "error": "文件不存在", "findings": []}
+    if path.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".txt", ".md"):
+        return {"file": str(path), "error": f"不支持的扩展名: {path.suffix}", "findings": []}
+    try:
+        if path.stat().st_size > 200 * 1024 * 1024:
+            return {"file": str(path), "error": "文件超过200MB，跳过以防资源耗尽", "findings": []}
+        return check(path, mode, tuple(ignore), rules_path)
+    except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        return {"file": str(path), "error": f"读取失败: {exc}", "findings": []}
+
+
 def main():
     ap = argparse.ArgumentParser(description="中英文文档自然度检查（只读审计）")
     ap.add_argument("paths", nargs="+")

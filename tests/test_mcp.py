@@ -58,7 +58,7 @@ def test_mcp_tool_is_discoverable_and_callable_through_protocol(monkeypatch):
     import json
     from mcp import Client
 
-    def fake_audit(path, mode, ignore, rules_path):
+    def fake_audit(path, mode, ignore, rules_path, output_language='zh'):
         return {"file": str(path), "findings": [], "score": {"overall": 88}}
 
     monkeypatch.setattr(mcp_server, "audit_file", fake_audit)

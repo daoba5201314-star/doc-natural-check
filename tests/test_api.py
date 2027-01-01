@@ -102,3 +102,42 @@ def test_private_web_upload_page_is_served():
     assert "text/html" in response.headers["content-type"]
     assert "受邀测试入口" in response.text
     assert "Authorization" in response.text
+
+
+def test_audit_file_public_python_entry_point_is_read_only(tmp_path):
+    from scripts.check_doc import audit_file
+
+    source = tmp_path / "sample.txt"
+    original = "这是用于测试的普通文本。\\n第二行内容。"
+    source.write_text(original, encoding="utf-8")
+
+    report = audit_file(source, mode="report")
+
+    assert report["file"] == str(source)
+    assert "findings" in report
+    assert source.read_text(encoding="utf-8") == original
+
+
+def test_audit_file_returns_structured_errors(tmp_path):
+    from scripts.check_doc import audit_file
+
+    missing = audit_file(tmp_path / "missing.txt")
+    unsupported_mode = audit_file(tmp_path / "sample.txt", mode="unknown")
+    unsupported_extension = tmp_path / "sample.pdf"
+    unsupported_extension.write_bytes(b"%PDF")
+
+    assert "error" in missing
+    assert "error" in unsupported_mode
+    assert "error" in audit_file(unsupported_extension)
+
+
+def test_audit_file_handles_broken_office_container(tmp_path):
+    from scripts.check_doc import audit_file
+
+    broken = tmp_path / "broken.docx"
+    broken.write_bytes(b"not a zip archive")
+
+    report = audit_file(broken)
+
+    assert "error" in report
+    assert report["findings"] == []

@@ -65,7 +65,7 @@ py scripts/check_doc.py 作业.docx
 ### 3. 选择审计场景
 
 ```bash
-python scripts/check_doc.py --json --mode academic 论文.docx
+python scripts/check_doc.py --json --mode academic --output-language zh 论文.docx
 python scripts/check_doc.py --json --mode report 报告.docx
 python scripts/check_doc.py --json --mode casual 随笔.docx
 ```
@@ -73,6 +73,14 @@ python scripts/check_doc.py --json --mode casual 随笔.docx
 - `academic`：学术文稿，对常见套语的容忍度较高。
 - `report`：普通报告，默认模式。
 - `casual`：日常文稿。
+
+报告展示语言可以独立选择。默认中文；如果你需要英文报告，使用 `--output-language en`：
+
+```bash
+python scripts/check_doc.py --json --mode academic --output-language en 论文.docx
+```
+
+文档语言和报告语言相互独立：例如用英文要求检查中文论文时，程序仍按中文规则检查，但报告可以输出英文。JSON 会保留原有字段，并新增 `localized` 对象；需要英文结果时读取 `localized.findings`、`localized.summary` 和 `localized.error`。
 
 如果某类低置信度风格提示不适合当前文档，可以按需忽略：
 

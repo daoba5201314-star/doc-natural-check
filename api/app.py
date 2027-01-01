@@ -59,7 +59,27 @@ def _require_token(authorization: Optional[str]) -> None:
         raise HTTPException(status_code=401, detail="访问令牌无效或缺失")
 
 
-def _validate_ooxml(path: Path, extension: str) -> None:
+API_ERROR_TRANSLATIONS = {
+    "不支持的文件格式": "Unsupported file format",
+    "文件超过 20 MiB 上传限制": "File exceeds the 20 MiB upload limit",
+    "上传文件为空": "The uploaded file is empty",
+    "Office 文件包含过多压缩条目": "The Office file contains too many compressed entries",
+    "文件不是有效的对应 Office 文档": "The file is not a valid Office document of the selected type",
+    "Office 文件包含不安全的内部路径": "The Office file contains an unsafe internal path",
+    "暂不支持加密的 Office 文件": "Encrypted Office files are not currently supported",
+    "Office 文件解压后体积过大": "The uncompressed Office file is too large",
+    "Office 文件压缩比异常，已拒绝处理": "The Office file has an abnormal compression ratio and was rejected",
+    "Office 文件压缩结构损坏": "The Office file's compressed structure is damaged",
+}
+
+
+def _api_message(message: str, output_language: str) -> str:
+    if output_language == "en":
+        return API_ERROR_TRANSLATIONS.get(message, message)
+    return message
+
+
+def _validate_ooxml(path: Path, extension: str, output_language: str = 'zh') -> None:
     required = OOXML_REQUIRED_MEMBERS.get(extension)
     if not required:
         return
@@ -67,25 +87,25 @@ def _validate_ooxml(path: Path, extension: str) -> None:
         with zipfile.ZipFile(str(path)) as archive:
             entries = archive.infolist()
             if len(entries) > MAX_ZIP_ENTRIES:
-                raise HTTPException(status_code=422, detail="Office 文件包含过多压缩条目")
+                raise HTTPException(status_code=422, detail=_api_message("Office 文件包含过多压缩条目", output_language))
             if required not in archive.namelist():
-                raise HTTPException(status_code=422, detail="文件不是有效的对应 Office 文档")
+                raise HTTPException(status_code=422, detail=_api_message("文件不是有效的对应 Office 文档", output_language))
             total_size = 0
             total_compressed = 0
             for entry in entries:
                 member = PurePosixPath(entry.filename)
                 if member.is_absolute() or ".." in member.parts:
-                    raise HTTPException(status_code=422, detail="Office 文件包含不安全的内部路径")
+                    raise HTTPException(status_code=422, detail=_api_message("Office 文件包含不安全的内部路径", output_language))
                 if entry.flag_bits & 0x1:
-                    raise HTTPException(status_code=422, detail="暂不支持加密的 Office 文件")
+                    raise HTTPException(status_code=422, detail=_api_message("暂不支持加密的 Office 文件", output_language))
                 total_size += entry.file_size
                 total_compressed += entry.compress_size
                 if total_size > MAX_UNCOMPRESSED_BYTES:
-                    raise HTTPException(status_code=413, detail="Office 文件解压后体积过大")
+                    raise HTTPException(status_code=413, detail=_api_message("Office 文件解压后体积过大", output_language))
             if total_size and total_size / max(total_compressed, 1) > MAX_COMPRESSION_RATIO:
-                raise HTTPException(status_code=413, detail="Office 文件压缩比异常，已拒绝处理")
+                raise HTTPException(status_code=413, detail=_api_message("Office 文件压缩比异常，已拒绝处理", output_language))
     except zipfile.BadZipFile:
-        raise HTTPException(status_code=422, detail="Office 文件压缩结构损坏")
+        raise HTTPException(status_code=422, detail=_api_message("Office 文件压缩结构损坏", output_language))
 
 
 @app.middleware("http")
@@ -137,7 +157,7 @@ async def create_audit(
     filename = _safe_filename(file.filename)
     extension = Path(filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=415, detail="不支持的文件格式")
+        raise HTTPException(status_code=415, detail=_api_message("不支持的文件格式", output_language))
 
     audit_id = str(uuid.uuid4())
     temp_path = None
@@ -151,12 +171,12 @@ async def create_audit(
                     break
                 total += len(chunk)
                 if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail="文件超过 20 MiB 上传限制")
+                    raise HTTPException(status_code=413, detail=_api_message("文件超过 20 MiB 上传限制", output_language))
                 temp.write(chunk)
         if total == 0:
-            raise HTTPException(status_code=422, detail="上传文件为空")
+            raise HTTPException(status_code=422, detail=_api_message("上传文件为空", output_language))
 
-        _validate_ooxml(temp_path, extension)
+        _validate_ooxml(temp_path, extension, output_language)
         report = await run_in_threadpool(audit_file, temp_path, mode, (), None, output_language)
         # The core report contains its local path; replace it before returning anything.
         if isinstance(report, dict):

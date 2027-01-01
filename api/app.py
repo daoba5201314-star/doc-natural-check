@@ -162,16 +162,25 @@ async def create_audit(
         if isinstance(report, dict):
             report["file"] = filename
         if report.get("error"):
-            raise HTTPException(status_code=422, detail=report["error"])
+            detail = (report.get("localized", {}).get("error")
+                      if output_language == "en" else report["error"])
+            raise HTTPException(status_code=422, detail=detail or report["error"])
+        limitations = (
+            [
+                "The score is a fixed-rule quality reference, not an AI-generation probability.",
+                "Audit findings are signals only; they cannot independently prove authorship or the writing process.",
+            ] if output_language == "en" else [
+                "评分是固定规则质量参考，不是 AI 生成概率。",
+                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
+            ]
+        )
         return {
             "audit_id": audit_id,
             "filename": filename,
             "mode": mode,
+            "output_language": output_language,
             "report": report,
-            "limitations": [
-                "评分是固定规则质量参考，不是 AI 生成概率。",
-                "审计只提供异常线索，不能单独证明文档作者或创作过程。",
-            ],
+            "limitations": limitations,
         }
     finally:
         await file.close()

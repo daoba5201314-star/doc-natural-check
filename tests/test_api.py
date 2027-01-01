@@ -68,11 +68,12 @@ def test_upload_audits_and_deletes_temporary_file(monkeypatch):
 def test_rejects_unsupported_extension(monkeypatch):
     monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
     response = client.post(
-        "/v1/audits",
+        "/v1/audits?output_language=en",
         headers={"Authorization": "Bearer " + TOKEN},
         files={"file": ("sample.pdf", b"%PDF", "application/pdf")},
     )
     assert response.status_code == 415
+    assert response.json()["detail"] == "Unsupported file format"
 
 
 def test_rejects_invalid_ooxml_container(monkeypatch):
@@ -81,11 +82,12 @@ def test_rejects_invalid_ooxml_container(monkeypatch):
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("not-a-docx.txt", "not an Office document")
     response = client.post(
-        "/v1/audits",
+        "/v1/audits?output_language=en",
         headers={"Authorization": "Bearer " + TOKEN},
         files={"file": ("sample.docx", buffer.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
     )
     assert response.status_code == 422
+    assert response.json()["detail"] == "The file is not a valid Office document of the selected type"
 
 
 def test_rejects_invalid_mode(monkeypatch):

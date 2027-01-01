@@ -43,14 +43,15 @@ def test_upload_audits_and_deletes_temporary_file(monkeypatch):
     monkeypatch.setenv("DOC_NATURAL_CHECK_API_TOKEN", TOKEN)
     observed = {}
 
-    def fake_audit(path, mode, ignore, rules_path):
+    def fake_audit(path, mode, ignore, rules_path, output_language="zh"):
+        observed["output_language"] = output_language
         observed["path"] = str(path)
         observed["exists_during_audit"] = path.exists()
         return {"file": str(path), "findings": [], "score": {"overall": 99}}
 
     monkeypatch.setattr(api_module, "audit_file", fake_audit)
     response = client.post(
-        "/v1/audits?mode=academic",
+        "/v1/audits?mode=academic&output_language=en",
         headers={"Authorization": "Bearer " + TOKEN},
         files={"file": ("../student.txt", b"document body", "text/plain")},
     )
@@ -59,6 +60,7 @@ def test_upload_audits_and_deletes_temporary_file(monkeypatch):
     assert data["filename"] == "student.txt"
     assert data["report"]["file"] == "student.txt"
     assert data["report"]["score"]["overall"] == 99
+    assert observed["output_language"] == "en"
     assert observed["exists_during_audit"] is True
     assert not os.path.exists(observed["path"])
 
@@ -141,3 +143,33 @@ def test_audit_file_handles_broken_office_container(tmp_path):
 
     assert "error" in report
     assert report["findings"] == []
+
+
+
+def test_audit_file_returns_english_localized_findings(tmp_path):
+    from scripts.check_doc import audit_file
+
+    source = tmp_path / "english-request.txt"
+    source.write_text("oaicite residue marker", encoding="utf-8")
+    report = audit_file(source, output_language="en")
+
+    assert report["language"] == "en"
+    assert report["output_language"] == "en"
+    assert report["localized"]["language"] == "en"
+    residue = next(item for item in report["localized"]["findings"]
+                   if item["code"] == "residue")
+    assert "chat or tool residue" in residue["message"]
+    assert "Verify the context" in residue["fix"]
+    # Legacy Chinese schema remains present for backwards compatibility.
+    assert "含聊天残留" in next(item for item in report["findings"]
+                              if item["code"] == "residue")["message"]
+
+
+def test_audit_file_localizes_errors_and_rejects_unknown_language(tmp_path):
+    from scripts.check_doc import audit_file
+
+    missing = audit_file(tmp_path / "missing.txt", output_language="en")
+    invalid = audit_file(tmp_path / "missing.txt", output_language="fr")
+
+    assert missing["localized"]["error"] == "File not found"
+    assert invalid["error"] == "output_language must be zh or en"

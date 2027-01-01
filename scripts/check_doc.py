@@ -624,7 +624,7 @@ def audit_file(path, mode="report", ignore=(), rules_path=None, output_language=
         report = check(path, mode, tuple(ignore), rules_path)
         parse_error = report.get("结构信号", {}).get("parse_error")
         if parse_error:
-            return {
+            return localize_report({
                 "file": str(path),
                 "error": f"文件解析失败: {parse_error}",
                 "findings": [],

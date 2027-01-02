@@ -110,16 +110,16 @@ python scripts/check_doc.py --ignore cliche,uniform 报告.docx
 
 当前脚本支持以下明确修复：
 
-\`\`\`bash
+```bash
 python scripts/repair_doc.py 作业.docx --json --remove-zero-width
 python scripts/repair_doc.py 作业.docx --normalize-spaces
 python scripts/repair_doc.py 笔记.txt --remove-zero-width --trim-trailing-whitespace
-\`\`\`
+```
 
-- \`--remove-zero-width\`：删除 U+200B 和嵌入式 U+FEFF。
-- \`--normalize-spaces\`：按确认统一全角空格；Word 段首全角空格会尽可能转换为首行缩进。
-- \`--trim-trailing-whitespace\`：清理 TXT/MD 每行末尾的空格和制表符。
-- 默认生成 \`文件名_repaired.扩展名\`；也可用 \`--output\` 指定路径。
+- `--remove-zero-width`：删除 U+200B 和嵌入式 U+FEFF。
+- `--normalize-spaces`：按确认统一全角空格；Word 段首全角空格会尽可能转换为首行缩进。
+- `--trim-trailing-whitespace`：清理 TXT/MD 每行末尾的空格和制表符。
+- 默认生成 `文件名_repaired.扩展名`；也可用 `--output` 指定路径。
 - 如果输出文件已存在，程序拒绝覆盖。原文件保持不变。
 
 语句润色、段落重组、标题规范等需要 AI 判断的修改，Agent 必须具备真实文件编辑能力，并在你确认具体修改计划后才能执行。修改后要重新审计，并交付修改摘要和独立副本。

@@ -17,6 +17,7 @@ import re
 import statistics
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -106,6 +107,11 @@ def read_ooxml(path):
         return "", {}, {"parse_error": str(exc)}
     with zf as z:
         names = z.namelist()
+        if len(names) > 2000 or sum(i.file_size for i in z.infolist()) > 100*1024*1024:
+            return "", {}, {"parse_error": "Office package expands beyond the safety limit"}
+        _req = {".docx":"word/document.xml",".xlsx":"xl/workbook.xml",".pptx":"ppt/presentation.xml"}.get(path.suffix.lower())
+        if _req and _req not in names:
+            return "", {}, {"parse_error": "file is not a valid " + path.suffix.lower() + " package"}
         for part in ("docProps/core.xml", "docProps/app.xml"):
             if part in names:
                 xml = z.read(part).decode("utf-8", "ignore")
@@ -270,7 +276,11 @@ def check(path, mode="report", ignore=(), rules_path=None):
     if path.suffix.lower() in (".docx", ".xlsx", ".pptx"):
         text, meta, signals = read_ooxml(path)
     else:
-        text, meta, signals = path.read_text(encoding="utf-8", errors="ignore"), {}, {}
+        try:
+            text = path.read_bytes().decode("utf-8-sig")
+            meta, signals = {}, {}
+        except UnicodeDecodeError:
+            text, meta, signals = "", {}, {"parse_error": "text file is not valid UTF-8; convert its encoding first"}
     paras = [p for p in text.split("\n") if p.strip()]
     _parse_err = signals.get("parse_error")
     lengths = [len(p) for p in paras]
@@ -331,7 +341,7 @@ def check(path, mode="report", ignore=(), rules_path=None):
             findings.append(finding(
                 "high", "hard", "zero_width",
                 f"含 {name} ×{len(evidences)}",
-                "删除不可见字符后重新粘贴为纯文本",
+                "核实每个位置：无意的零宽字符可删除；U+200C/U+200D 可能有语义，不要自动删除",
                 {"file_type": path.suffix.lower().lstrip("."),
                  "locations": hits,
                  "match_count": len(evidences),
@@ -396,16 +406,15 @@ def check(path, mode="report", ignore=(), rules_path=None):
                 en_score += n * weight
         if en_score >= cfg["en_cliche_score"]:
             add("low", "style", "cliche_en",
-                f"English clichés (weighted score {en_score}): {en_hits}",
-                "Low-confidence style hint: judge in context; do not mechanically "
-                "swap words just to lower the score")
+                f"英文套话加权分 {en_score}: {en_hits}",
+                "低置信度写作提示：结合上下文判断，不要为降低提示而机械替换")
     if len(lengths) >= 4:
         mean = statistics.mean(lengths)
         cv = statistics.pstdev(lengths) / mean if mean else 0
         if cv < cfg["uniform_cv"]:
             add("low", "style", "uniform",
                 f"段落长度变异系数 {cv:.3f}，过均匀",
-                "段落长短拉开，合并或拆分部分段落")
+                "低置信度提示：结合内容判断段落组织是否自然，不要为降低提示而机械拆分")
     sig = signals
     if sig.get("hidden_text_runs"):
         add("medium", "hard", "hidden_text",
@@ -630,7 +639,7 @@ def audit_file(path, mode="report", ignore=(), rules_path=None, output_language=
                 "findings": [],
             }, output_language)
         return localize_report(report, output_language)
-    except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+    except (OSError, zipfile.BadZipFile, ElementTree.ParseError, zlib.error, NotImplementedError, RuntimeError) as exc:
         return localize_report({"file": str(path), "error": f"读取失败: {exc}", "findings": []}, output_language)
 
 
@@ -666,7 +675,7 @@ def main():
         except ValueError as exc:
             print(f"配置错误: {exc}", file=sys.stderr)
             return 2
-        except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        except (OSError, zipfile.BadZipFile, ElementTree.ParseError, zlib.error, NotImplementedError, RuntimeError) as exc:
             reports.append(localize_report({"file": raw, "error": f"读取失败: {exc}",
                             "findings": []}, args.output_language))
     if args.json:

@@ -107,16 +107,16 @@ Audit first, then decide whether to repair. The agent must show the selected cha
 
 The current repair script supports these explicit operations:
 
-\`\`\`bash
+```bash
 python3 scripts/repair_doc.py report.docx --json --remove-zero-width
 python3 scripts/repair_doc.py report.docx --normalize-spaces
 python3 scripts/repair_doc.py notes.txt --remove-zero-width --trim-trailing-whitespace
-\`\`\`
+```
 
-- \`--remove-zero-width\`: remove U+200B and embedded U+FEFF.
-- \`--normalize-spaces\`: normalize full-width spaces after approval; leading full-width spaces in Word paragraphs are converted to first-line indentation where possible.
-- \`--trim-trailing-whitespace\`: trim trailing spaces and tabs on TXT/MD lines.
-- By default, the output is \`<filename>_repaired.<extension>\`; use \`--output\` to choose another path.
+- `--remove-zero-width`: remove U+200B and embedded U+FEFF.
+- `--normalize-spaces`: normalize full-width spaces after approval; leading full-width spaces in Word paragraphs are converted to first-line indentation where possible.
+- `--trim-trailing-whitespace`: trim trailing spaces and tabs on TXT/MD lines.
+- By default, the output is `<filename>_repaired.<extension>`; use `--output` to choose another path.
 - Existing output files are never overwritten. The source remains unchanged.
 
 Wording, paragraph organization, and heading-style changes require an agent with real document-editing capability and your approval of the specific plan. Re-audit the result and provide a change summary and separate output copy.

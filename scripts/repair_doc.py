@@ -142,9 +142,17 @@ def _repair_xml_part(name, data, fixes):
         for paragraph in root.iter(p_tag):
             text_nodes = list(paragraph.iter(t_tag))
             leading = 0
+            ppr = paragraph.find(ppr_tag)
+            existing_ind = ppr.find(ind_tag) if ppr is not None else None
+            has_existing_indent = bool(existing_ind is not None and any(
+                key.endswith("firstLine") or key.endswith("firstLineChars")
+                or key.endswith("left") for key in existing_ind.attrib
+            ))
+            if has_existing_indent:
+                continue
             for node in text_nodes:
                 value = node.text or ""
-                if leading == sum(1 for _ in ()) and not value:
+                if not value:
                     continue
                 if value and all(ch == "\u3000" for ch in value):
                     leading += len(value)
@@ -166,10 +174,7 @@ def _repair_xml_part(name, data, fixes):
                 ind = ppr.find(ind_tag)
                 if ind is None:
                     ind = ElementTree.SubElement(ppr, ind_tag)
-                # Do not override an existing first-line or left indentation.
-                if not any(key.endswith("firstLine") or key.endswith("firstLineChars")
-                           or key.endswith("left") for key in ind.attrib):
-                    ind.set("{" + w_ns + "}firstLineChars", str(min(leading, 4) * 100))
+                ind.set("{" + w_ns + "}firstLineChars", str(min(leading, 4) * 100))
                 counts["leading_ideographic_indent"] = (
                     counts.get("leading_ideographic_indent", 0) + leading
                 )

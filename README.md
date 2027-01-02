@@ -2,11 +2,11 @@
 
 **中文：** 零依赖、只读的 Office 文档质量与异常痕迹审计工具。交付 Word/Excel/PowerPoint 前，检查文件属性、结构格式、异常字符、聊天残留和写作风格提示。
 
-**English:** A zero-dependency, read-only document quality and trace audit tool. Before delivering Word, Excel, or PowerPoint files, inspect metadata, structure and formatting signals, hidden characters, chat residue, and writing-style patterns.
+**English:** A zero-dependency document audit and repair tool. Audit Word, Excel, PowerPoint, TXT, and Markdown files, review evidence, approve safe corrections, create a separate repaired copy, and run the audit again.
 
 Supports Chinese, English, and mixed-language documents. The auditor detects the document language and applies the corresponding text rules. The language used to explain results should follow the user's conversation language, not the document language.
 
-> **Boundary / 使用边界:** This is not an AI-authorship detector and does not estimate the probability that AI wrote a document. It does not guarantee passing any AI detector. It never falsifies metadata or revision history. Style signals are low-confidence clues that require context.
+> **Boundary / 使用边界:** This is not an AI-authorship detector and does not estimate the probability that AI wrote a document. It does not guarantee passing any AI detector. Repairs require user approval and always create a separate copy. The tool never falsifies metadata or revision history. Style signals are low-confidence clues that require context.
 
 ## 功能 / Features
 
@@ -17,6 +17,7 @@ Supports Chinese, English, and mixed-language documents. The auditor detects the
 | 文本 / Text | 零宽字符、聊天残留、中文套话 | Zero-width characters, chat residue, Chinese clichés |
 | 英文风格 / English style | — | Weighted English phrase rules in `rules/en_cliches.json` |
 | 语言 / Language | 中文、英文、中英混合自动判断 | Automatic zh/en/mixed language detection |
+| 修复 / Repair | 用户确认后修复明确支持的字符和空格问题，另存副本并复检 | User-approved deterministic text/spacing repairs, separate output copy, and re-audit |
 
 ## Supported formats / 支持格式
 
@@ -49,6 +50,20 @@ Optional rule filtering:
 ```bash
 python3 scripts/check_doc.py --ignore cliche,uniform path/to/document.docx
 ```
+
+## Repair workflow / 文档修复
+
+The workflow is **audit → show a repair plan → get user approval → create a separate copy → re-audit**. The source file is never overwritten.
+
+The deterministic repair engine supports removing U+200B/embedded U+FEFF, optional full-width space normalization, and trailing-whitespace cleanup for TXT/MD. Context-dependent content edits require a real editing-capable agent, an explicit user-approved plan, and a separate output copy. Authorship, timestamps, revision history, citations, formulas, and AI-style signals are not automatically rewritten.
+
+```bash
+python3 scripts/repair_doc.py document.docx --json --remove-zero-width
+python3 scripts/repair_doc.py document.docx --normalize-spaces
+python3 scripts/repair_doc.py notes.txt --remove-zero-width --trim-trailing-whitespace
+```
+
+See [Bilingual Repair Guide](docs/REPAIR_GUIDE_BILINGUAL.md) for supported repairs, limitations, and AI-assisted editing rules.
 
 ## Use with an AI agent / 在 AI Agent 中使用
 
@@ -112,6 +127,7 @@ Tests include hand-built OOXML fixtures and generated samples. Their coverage sh
 - [中文新手指南 / Chinese quick start](docs/QUICK_START_CN.md)
 - [English quick start](docs/QUICK_START_EN.md)
 - [Office compatibility test plan](docs/OFFICE_COMPATIBILITY_TEST_PLAN.md)
+- [Bilingual repair guide](docs/REPAIR_GUIDE_BILINGUAL.md)
 
 ## Contributing / 参与贡献
 

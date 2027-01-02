@@ -36,17 +36,21 @@ description: >
 
 This skill audits document quality and traceable anomalies before delivery. It is not a reliable AI-authorship detector and does not guarantee that a document will pass any school's, employer's, or platform's AI detector.
 
-- **本 Skill 只提供审计，不提供文档修订或自动排版功能。** 不修改、覆盖、重命名或另存用户上传的原始文件，也不得声称已经生成“修订副本”。
-- 用户询问如何修改时，可以提供逐项修改建议、示例文字或人工操作步骤；不得主动承诺替用户修改文件。
-- 只有在当前 Agent 确实具备独立、已验证的文档编辑工具，且用户明确授权后，才可以通过该工具另行处理。必须将编辑与本 Skill 的只读审计区分开，先保留原文件，再输出独立副本，并核实文件确实生成。若没有这样的工具，明确说明只能提供修改清单，不能生成修订副本。
+- **本 Skill 支持“审计 + 经用户确认后修复”，但审计阶段始终只读。** 任何修复都必须写入独立副本，绝不覆盖或删除用户上传的原始文件。
+- 对确定性、低风险问题，可使用 `scripts/repair_doc.py`：删除 U+200B/嵌入式 U+FEFF、按用户选择统一全角空格（Word 段首全角空格会转换为段落首行缩进）、以及清理 TXT/MD 行尾空格。所有修复选项必须由用户明确选择；不允许默认自动修改。
+- 对语句表达、段落组织、标题层级等需要判断的问题，可在 Agent 确实具备文档编辑能力时，先展示修改计划并获得用户确认，再进行 AI 辅助编辑。必须保留原意、事实、数字、引用、公式、表格关系和必要格式；不能确认无损时应询问用户或只给建议。
+- 元数据、作者、时间、修订历史、来源信息，以及低置信度 AI 风格提示不得自动修改或清除。不得为了降低 AI 检测提示而改写内容。
+- 若当前 Agent 没有可用的文件编辑/生成能力，明确说明限制并提供修改清单，不得声称已生成修订副本。
 - 不伪造作者、创建时间、编辑时间或修订记录，不提供隐藏 AI 使用或绕过检测的方法。
 - confidence 是规则参考等级，不是 AI 生成概率。
 - 风格提示可能误报。常见词语、连接词或整齐排版本身不能证明 AI 生成。
 - 作业必须遵守课程和学校关于 AI 使用的规定。
 
-- **This skill performs audits only; it does not provide document editing or automatic reformatting.** Never modify, overwrite, rename, or save over a user's uploaded source file, and never claim that a “revised copy” has been generated.
-- If the user asks how to fix an issue, provide a finding-by-finding correction checklist, sample wording, or manual steps. Do not proactively promise to edit the file.
-- Editing is allowed only through a separate, actually available and verified document-editing tool, after the user explicitly authorizes it. Keep that editing task separate from this read-only audit; preserve the source, save a separate copy, and verify that the output file really exists. If no such tool is available, say that you can provide recommendations but cannot generate a revised copy.
+- **This skill supports “audit + repair after user approval”; the audit phase itself is always read-only.** Every repair must be written to a separate copy. Never overwrite or delete the user's uploaded original.
+- For deterministic, low-risk issues, use `scripts/repair_doc.py`: remove U+200B/embedded U+FEFF, normalize full-width spaces when selected (leading full-width spaces in Word paragraphs are converted to first-line indentation), and trim trailing whitespace in TXT/MD. The user must explicitly select every repair option; never modify by default.
+- For judgment-based issues such as wording, paragraph organization, or heading hierarchy, AI-assisted editing may be used only when the Agent actually has document-editing capability. Show a repair plan and obtain user approval first. Preserve meaning, facts, numbers, citations, formulas, table relationships, and necessary formatting; ask or provide recommendations when lossless editing cannot be assured.
+- Never automatically alter or erase metadata, authorship, timestamps, revision history, provenance, or low-confidence AI-style signals. Do not rewrite content to lower AI-detector signals.
+- If the current Agent lacks working file-editing/output capability, explain the limitation and provide a correction checklist; never claim that a revised copy was created.
 - Never falsify authorship, creation/editing timestamps, or revision history; do not help conceal AI use or evade detection.
 - Confidence is a rule-based reference level, not the probability that AI wrote the document.
 - Style signals can produce false positives. Common phrases, transitions, or consistent formatting do not prove AI authorship.
@@ -91,8 +95,10 @@ The script supports .docx, .xlsx, .pptx, .txt, and .md. The core auditor uses th
 5. 根据报告中的等级、规则、证据和位置解释每条重要发现。使用用户交流语言撰写说明；保留原始证据文本，必要时附翻译。
 6. 区分硬痕迹、结构/质量问题和低置信度风格提示。不要把提示总数或 confidence 转换成 AI 概率或作者结论。
 7. 给出可核实、适度的建议。元数据只核实来源；不为改变审计结果而伪造或清除。
-8. 本 Skill 不具备文档修订功能。不得修改、覆盖或另存用户文件，也不得主动提出“我可以替你另存修订副本”。如用户需要修改，提供修改建议清单或人工操作步骤。只有在另一个真实可用且经过验证的编辑工具存在、并且用户明确授权时，才可另行编辑；必须保留原文件、另存副本并核实输出文件确实生成。
-9. 如果另一个编辑工具确实完成了修改，可以对输出副本重新审计；清楚说明编辑由哪个工具完成，不要把编辑能力归功于本 Skill。
+8. 审计完成后，若用户希望修复，先把发现分成“可确定性修复”“需 AI 判断的编辑”“必须人工核实/不可自动修改”三类，展示逐项计划并询问用户确认。未获确认不得修改。
+9. 对用户确认的确定性修复，运行 `python3 scripts/repair_doc.py <file> --json --remove-zero-width` 等明确选项；可组合 `--normalize-spaces` 和仅适用于 TXT/MD 的 `--trim-trailing-whitespace`。可指定 `--output`。脚本必须生成独立副本，遇到同名输出文件会拒绝覆盖。
+10. 对需要 AI 判断的内容/结构编辑，只有在当前 Agent 真实具备文件编辑能力时才执行；严格保留事实、数据、引用、公式和表格关系。不得修改元数据来伪造创作过程。
+11. 对输出副本重新运行审计，检查文件可打开、原文件 SHA-256 未变，并提供修改摘要、复检结果和独立副本。若不能验证文件真实生成或无法保证内容完整，停止并说明。
 
 1. Confirm that the user is authorized to submit and review the file. Remind them not to upload sensitive material to a service unless they are comfortable with its data-handling policy.
 2. Confirm that the file format is supported. Select an audit mode: academic, report, or casual. Use report by default if the user has not specified one.
@@ -103,14 +109,16 @@ The script supports .docx, .xlsx, .pptx, .txt, and .md. The core auditor uses th
 5. Explain important findings using their severity, rule, evidence, and location. Write the explanation in the user's conversation language. Preserve original evidence excerpts and translate them when useful.
 6. Distinguish hard traces, structural/quality issues, and low-confidence style signals. Never convert finding counts or confidence levels into an AI probability or authorship verdict.
 7. Give proportionate, verifiable recommendations. Verify metadata provenance; do not falsify or erase it to change the result.
-8. This skill has no document-revision feature. Do not modify, overwrite, or save a copy of the user's file, and do not proactively offer to “create a revised copy.” If the user wants changes, provide a correction checklist or manual steps. Editing may be performed only by a separate, actually available and verified editing tool after explicit user authorization; preserve the source, save a separate copy, and verify that the output was really created.
-9. If a separate editing tool actually completes the changes, the output copy may be audited again. State clearly which tool performed the editing; never attribute editing capability to this audit skill.
+8. After the audit, if the user wants repairs, classify findings as “deterministic repairs,” “AI-judgment edits,” and “manual review / never auto-edit.” Show an itemized plan and ask for confirmation. Do not edit before approval.
+9. For approved deterministic repairs, run `python3 scripts/repair_doc.py <file> --json --remove-zero-width` with explicit options; `--normalize-spaces` may be added, and `--trim-trailing-whitespace` is for TXT/MD only. An explicit `--output` path may be supplied. The script creates a separate copy and refuses to overwrite an existing output.
+10. For AI-judgment content or structure edits, proceed only if the current Agent has real file-editing capability. Preserve facts, data, citations, formulas, and table relationships. Never alter metadata to falsify the creation process.
+11. Re-audit the output copy, verify it opens, verify the original SHA-256 is unchanged, and provide a change summary, re-audit results, and the separate output file. Stop and explain if output creation or document integrity cannot be verified.
 
 ## 5. 报告解释 / Reporting
 
-**不要暗示未实现的编辑能力：** 报告结尾不得主动询问用户是否要“另存修订副本”“自动统一格式”或“直接替用户修改”。可以提出提供修改建议清单或人工操作步骤。只有当独立编辑工具真实可用、经过验证且用户明确授权时，才可说明该工具能另行编辑；不得将其描述为本 Skill 自带功能。
+**修复能力边界：** 本 Skill 的确定性修复仅限 repair_doc.py 明确支持的项目。不要把套话、作者、时间、引用、公式错误或 AI 风格提示自动改掉。任何 AI 辅助内容编辑都必须先展示修改计划并取得用户确认，保留原始文件并输出独立副本。
 
-**Do not imply editing capabilities that are not implemented:** Do not end an audit report by proactively offering to “save a revised copy,” “automatically reformat the document,” or “make the changes for the user.” You may offer a correction checklist or manual instructions. Mention separate editing only when a real, verified editing tool is available and the user has explicitly authorized it; never present it as a feature of this skill.
+**Repair boundary:** Deterministic repairs are limited to the options explicitly supported by repair_doc.py. Never automatically rewrite style phrases, authorship, timestamps, citations, or formula errors. Any AI-assisted content editing requires a proposed plan and user approval, preserves the source, and outputs a separate copy.
 
 报告至少应包含：
 - 文件名、格式、审计模式；

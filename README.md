@@ -1,6 +1,6 @@
 # doc-natural-check
 
-**中文：** 零依赖、只读的 Office 文档质量与异常痕迹审计工具。交付 Word/Excel/PowerPoint 前，检查文件属性、结构格式、异常字符、聊天残留和写作风格提示。
+**中文：** 零依赖的文档审计与修复工具。支持 Word、Excel、PowerPoint、TXT 和 Markdown；先检查问题，再经用户确认修复，生成独立副本并重新审计。
 
 **English:** A zero-dependency document audit and repair tool. Audit Word, Excel, PowerPoint, TXT, and Markdown files, review evidence, approve safe corrections, create a separate repaired copy, and run the audit again.
 

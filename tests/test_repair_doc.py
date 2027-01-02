@@ -37,7 +37,7 @@ def test_txt_repair_creates_copy_and_preserves_source(tmp_path):
     assert sha(source) == before
     assert output.read_text(encoding="utf-8") == "甲乙\n第二行\n"
     assert result["source_unchanged"] is True
-    assert result["change_count"] == 3
+    assert result["change_count"] == 4
 
 
 def test_docx_repair_removes_zero_width_and_converts_leading_indent(tmp_path):

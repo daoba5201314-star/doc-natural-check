@@ -50,6 +50,16 @@ python3 scripts/repair_doc.py document.docx --remove-zero-width --output output/
 
 如果当前 Agent 没有可靠的文档编辑能力，应提供修改清单或人工操作步骤，不得声称已经生成文件。
 
+### 真实性信息异常：核实与引导，而不是伪造
+
+作者、创建/修改时间、修订历史、模板来源和引用信息出现异常时，工具必须解释证据、局限和可能原因，并主动给出核实方案。异常不等于造假，也不等于 AI 创作。
+
+建议用户查找原始文件、可信版本历史、云盘记录、项目记录或原始文献。只有在用户确认字段确实错误且有可靠依据时，才指导更正真实信息；先说明影响并取得用户确认。无法核实时，应保留现状，并可帮助撰写真实情况说明。
+
+可以帮助用户更正有证据支持的错误作者字段、补充真实引用、查找原始版本、注明真实模板/素材/协作者。不得为了降低检测提示而改作者身份、伪造或回填时间、伪造修订历史、隐藏来源或编造创作经历。空作者字段、时间差异或缺少修订记录本身不能证明不当行为。
+
+每项报告必须说明：检测到什么、为什么值得关注、可能原因、如何核实、真实修正方案，以及哪些内容不得擅自修改。用户需要操作时，一次引导一个关键步骤。
+
 ### 永远不自动修改
 
 - 作者、创建/修改时间、修订历史、来源等元数据；
@@ -106,6 +116,16 @@ For spelling, awkward wording, paragraph organization, heading hierarchy, or for
 5. Re-audit the copy and provide a change summary and the resulting file.
 
 If the agent lacks reliable document-editing capability, it must provide a correction checklist or manual steps instead of claiming that a file was generated.
+
+### Authenticity findings: verify and guide, never fabricate
+
+When authorship, creation/modification timestamps, revision history, template provenance, or citations appear unusual, explain the evidence, its limitations, and plausible causes, then proactively offer verification steps. An anomaly is not proof of misconduct or AI authorship.
+
+Suggest checking original files, trusted version history, cloud records, project records, or original sources. Guide a correction only when the user confirms the field is genuinely inaccurate and reliable evidence supports it; explain the impact and obtain approval first. If it cannot be verified, preserve the current record and optionally help prepare a truthful explanation.
+
+You may help correct a demonstrably wrong author field, complete genuine citations, locate original versions, and accurately credit templates, assets, or collaborators. Never change authorship to reduce detection signals, fabricate/backdate timestamps, fabricate revision history, conceal provenance, or invent a creative process. An empty author field, timestamp difference, or missing revision history alone proves no wrongdoing.
+
+Each finding must state what was detected, why it matters, plausible causes, how to verify it, legitimate corrective steps, and what must not be changed without evidence. Guide the user one key step at a time.
 
 ### Never auto-edit
 

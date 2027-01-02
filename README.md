@@ -65,6 +65,10 @@ python3 scripts/repair_doc.py notes.txt --remove-zero-width --trim-trailing-whit
 
 See [Bilingual Repair Guide](docs/REPAIR_GUIDE_BILINGUAL.md) for supported repairs, limitations, and AI-assisted editing rules.
 
+## Authenticity review / 真实性信息核查
+
+When metadata, timestamps, revision history, provenance, or citations look unusual, the skill explains the evidence and its limitations, suggests ways to verify the information, and guides legitimate corrections only when supported by evidence and approved by the user. It never fabricates authorship, timestamps, revision history, or sources. An anomaly alone is not proof of misconduct or AI authorship. See the bilingual repair guide.
+
 ## Use with an AI agent / 在 AI Agent 中使用
 
 If your agent supports GitHub-based skill installation, local file access, and command execution, ask it to inspect its own installation rules and capabilities first:

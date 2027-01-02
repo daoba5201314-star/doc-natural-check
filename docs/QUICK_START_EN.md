@@ -125,6 +125,14 @@ Authorship, creation timestamps, revision history, citations, formulas, and prov
 
 See the [Bilingual Repair Guide](REPAIR_GUIDE_BILINGUAL.md) for details.
 
+## What if authenticity information looks unusual?
+
+If the audit flags authorship, timestamps, revision history, template provenance, or citations, the skill will not automatically assume wrongdoing or change those records. It explains the evidence and possible causes, then guides you through verification.
+
+Useful evidence may include the original file, trusted version history, cloud history, or original references. Correct a field only when you confirm it is inaccurate and have reliable evidence. If it cannot be verified, preserve the record and explain the facts truthfully when needed.
+
+**Important:** The skill never fabricates authorship, timestamps, revision history, or provenance to reduce detection signals. An empty author field, timestamp difference, or missing revision history alone does not prove misconduct.
+
 ## File privacy
 
 When running locally, the file is processed on your own computer. Before using a third-party AI platform or online service, review its file-handling and privacy policy. Do not upload sensitive personal, academic, identity, or unpublished material unless you are comfortable with that service's handling of it.

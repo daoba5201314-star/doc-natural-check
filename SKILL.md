@@ -1,9 +1,9 @@
 ---
 name: doc-natural-check
 description: >
-  中文：只读检查 Word、Excel、PowerPoint、TXT 和 Markdown 文档的文件属性、
+  中文：审计 Word、Excel、PowerPoint、TXT 和 Markdown 文档，并在用户确认后修复明确的问题；检查文件属性、
   结构格式、异常字符、聊天残留及写作风格提示。支持中文、英文和混合文档。
-  English: Read-only audit of Word, Excel, PowerPoint, TXT, and Markdown files
+  English: Audit Word, Excel, PowerPoint, TXT, and Markdown files, then repair selected issues after user approval
   for metadata, structural issues, hidden characters, chat residue, and writing-style
   signals. Supports Chinese, English, and mixed-language documents.
 ---

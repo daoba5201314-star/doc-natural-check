@@ -84,6 +84,48 @@ Check zero-width characters, chat residue, common Chinese clichés, and weighted
 
 The script supports .docx, .xlsx, .pptx, .txt, and .md. The core auditor uses the Python standard library and requires no additional Python packages. Do not claim to have audited other formats; state that they are not currently supported.
 
+## 真实性信息核查与用户引导 / Authenticity review and guided resolution
+
+### 中文：必须遵守
+
+本 Skill 的目标是提高文档质量、可读性、规范性，以及真实性信息的准确性；不是伪造人工创作痕迹、掩盖真实来源或规避 AI 检测。
+
+发现作者、创建时间、最后修改时间、修订历史、模板来源、生成器信息或引用来源异常时，**不能只列出问题就结束**。必须主动解释证据和可能原因，区分已确认事实、合理推测与无法验证的信息，并提供可执行的核实和处理方案。
+
+处理流程：
+1. 展示异常字段、检测证据及其局限，不把技术线索直接判定为造假或 AI 创作。
+2. 说明可能原因，例如模板复制、文件下载、云盘同步、格式转换、程序另存或多人协作。
+3. 给出真实的核实路径：查找原始文件、可信版本记录、云盘历史、项目记录、实际作者确认或原始文献。
+4. 如果用户确认字段确实填写错误，并有可靠依据，可以指导用户更正真实信息；修改前说明影响并取得确认。
+5. 如果无法核实，建议保留现状，并在需要时帮助撰写真实、准确的情况说明。
+6. 用户操作后重新检查，并报告核实结果；一次指导用户完成一个关键步骤。
+
+允许：更正有证据支持的错误作者字段；核实后补充真实来源和引用；查找原始版本；规范注明真实模板、素材和协作者；撰写真实情况说明。
+
+禁止：为了降低检测提示而改作者身份、伪造或回填时间、伪造修订历史或人工操作记录、删除真实来源、编造引用或创作经历。不得把空作者、时间差异或缺少修订记录单独视为不当行为。
+
+每项真实性问题的报告必须包含：检测到什么、为什么值得关注、可能原因、如何核实、可采取的真实修正措施、哪些信息不得擅自修改。
+
+### English: mandatory policy
+
+The goal is to improve document quality and the accuracy of provenance information—not to fabricate human authorship, conceal origins, or evade AI detection.
+
+When authorship, timestamps, revision history, template or generator provenance, or citations appear unusual, do not stop at listing the finding. Explain the evidence and its limitations, distinguish verified facts from hypotheses and unknowns, and guide the user through practical verification and legitimate resolution.
+
+Workflow:
+1. Show the exact field, evidence, and limitations. Do not treat a technical signal as proof of misconduct or AI authorship.
+2. Explain plausible causes such as copying a template, downloading, cloud synchronization, format conversion, programmatic saving, or collaboration.
+3. Suggest verification using original files, trusted version history, cloud history, project records, author confirmation, or original sources.
+4. If the user confirms a field is genuinely inaccurate and reliable evidence supports the correction, explain the impact and obtain approval before guiding the correction.
+5. If it cannot be verified, recommend preserving the current record and, where useful, preparing a truthful explanation.
+6. Re-check after the user acts and report the result. Guide one key step at a time.
+
+Allowed: correcting demonstrably inaccurate authorship fields; verifying and completing genuine citations; locating original versions; accurately crediting templates, assets, and collaborators; drafting truthful explanations.
+
+Prohibited: changing authorship to reduce detection signals; fabricating or backdating timestamps; fabricating revision or human-editing history; concealing provenance; inventing citations or creative-process claims. An empty author field, timestamp difference, or missing revision history alone is not evidence of misconduct.
+
+Every authenticity finding must state what was detected, why it matters, plausible causes, how to verify it, legitimate corrective actions, and what must not be changed without evidence.
+
 ## 4. Agent 标准流程 / Agent workflow
 
 1. 确认用户有权上传/检查该文件；提醒用户不要上传不适合交给当前平台处理的敏感资料。

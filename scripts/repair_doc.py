@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
@@ -42,7 +43,7 @@ def _clean_text(value, fixes):
             count = changed.count(char)
             if count:
                 changed = changed.replace(char, "")
-                counts[char] = count
+                counts["U+%04X" % ord(char)] = count
     if "normalize_spaces" in fixes:
         # This option is explicit. It standardizes ideographic spaces but
         # deliberately does not rewrite ordinary ASCII spacing or line breaks.
@@ -54,10 +55,15 @@ def _clean_text(value, fixes):
 
 
 def _repair_text_file(source, destination, fixes):
+    if source.stat().st_size > MAX_UNCOMPRESSED:
+        raise ValueError("text file exceeds the safety limit")
     raw = source.read_bytes()
     # Preserve a UTF-8 BOM if present; only remove embedded BOM characters.
     bom = raw.startswith(b"\xef\xbb\xbf")
-    text = raw.decode("utf-8-sig")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("text file is not valid UTF-8; convert its encoding first") from exc
     updated, counts = _clean_text(text, fixes)
     if "trim_trailing_whitespace" in fixes:
         lines = updated.splitlines(keepends=True)
@@ -173,7 +179,14 @@ def _repair_xml_part(name, data, fixes):
                     paragraph.insert(0, ppr)
                 ind = ppr.find(ind_tag)
                 if ind is None:
-                    ind = ElementTree.SubElement(ppr, ind_tag)
+                    ind = ElementTree.Element(ind_tag)
+                    # CT_PPr sequence: ind comes before spacing/jc/rPr etc.
+                    later = {"spacing","jc","rPr","sectPr","pPrChange","contextualSpacing","mirrorIndents","suppressOverlap","adjustRightInd","snapToGrid","textAlignment","textboxTightWrap","outlineLvl","divId","cnfStyle"}
+                    pos = len(ppr)
+                    for i, child in enumerate(ppr):
+                        if child.tag.rsplit("}",1)[-1] in later:
+                            pos = i; break
+                    ppr.insert(pos, ind)
                 ind.set("{" + w_ns + "}firstLineChars", str(min(leading, 4) * 100))
                 counts["leading_ideographic_indent"] = (
                     counts.get("leading_ideographic_indent", 0) + leading
@@ -190,7 +203,23 @@ def _repair_xml_part(name, data, fixes):
             counts[key] = counts.get(key, 0) + amount
 
     if counts:
-        return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), counts
+        out = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
+        # ElementTree drops namespace declarations not used by elements or
+        # attributes (e.g. xmlns:w14 referenced only by mc:Ignorable).
+        # Re-inject any original root declarations missing from the output.
+        import re as _re
+        orig_root = _re.search(rb"<[^!?][^>]*>", data)
+        out_root = _re.search(rb"<[^!?][^>]*>", out)
+        if orig_root and out_root:
+            missing = []
+            for decl in _re.findall(rb'xmlns(?::[A-Za-z0-9_.-]+)?="[^"]*"', orig_root.group(0)):
+                name = decl.split(b"=",1)[0]
+                if name + b"=" not in out_root.group(0):
+                    missing.append(decl)
+            if missing:
+                insert_at = out_root.end() - (2 if out_root.group(0).endswith(b"/>") else 1)
+                out = out[:insert_at] + b" " + b" ".join(missing) + out[insert_at:]
+        return out, counts
     return data, {}
 
 
@@ -249,7 +278,9 @@ def repair_file(source, output=None, fixes=None):
     destination = Path(output) if output else _default_output(source)
     if destination.resolve() == source.resolve():
         raise ValueError("output must be different from the source file")
-    if destination.exists():
+    if destination.suffix.lower() != suffix:
+        raise ValueError("output extension must match the source format")
+    if os.path.lexists(destination):
         raise FileExistsError("output already exists; choose another path")
     destination.parent.mkdir(parents=True, exist_ok=True)
 
@@ -271,7 +302,11 @@ def repair_file(source, output=None, fixes=None):
                 bad_member = check.testzip()
                 if bad_member:
                     raise ValueError("repaired Office package failed ZIP integrity check")
-        os.replace(str(temp_path), str(destination))
+        try:
+            os.link(str(temp_path), str(destination))
+        except FileExistsError:
+            raise FileExistsError("output already exists; choose another path")
+        temp_path.unlink(missing_ok=True)
         temp_path = None
         if _sha256(source) != source_hash:
             destination.unlink(missing_ok=True)
@@ -305,6 +340,7 @@ def main(argv=None):
     parser.add_argument("--normalize-spaces", action="store_true")
     parser.add_argument("--trim-trailing-whitespace", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--output-language", choices=["zh","en"], default="zh")
     args = parser.parse_args(argv)
     fixes = set()
     if args.remove_zero_width:
@@ -315,20 +351,26 @@ def main(argv=None):
         fixes.add("trim_trailing_whitespace")
     try:
         result = repair_file(args.file, args.output, fixes)
-    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error, NotImplementedError) as exc:
         result = {"error": str(exc)}
         if args.json:
             print(json.dumps(result, ensure_ascii=False))
         else:
-            print("修复失败：" + str(exc), file=sys.stderr)
+            print(("Repair failed: " if args.output_language=="en" else "修复失败：") + str(exc), file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
-        print("已生成独立副本：" + result["output"])
-        print("原文件未修改：" + str(result["source_unchanged"]))
-        print("实际修改数量：" + str(result["change_count"]))
-        print("修改明细：" + json.dumps(result["changes"], ensure_ascii=False))
+        if args.output_language == "en":
+            print("Created a separate repaired copy: " + result["output"])
+            print("Source unchanged: " + str(result["source_unchanged"]))
+            print("Changes made: " + str(result["change_count"]))
+            print("Change details: " + json.dumps(result["changes"], ensure_ascii=False))
+        else:
+            print("已生成独立副本：" + result["output"])
+            print("原文件未修改：" + str(result["source_unchanged"]))
+            print("实际修改数量：" + str(result["change_count"]))
+            print("修改明细：" + json.dumps(result["changes"], ensure_ascii=False))
     return 0
 
 

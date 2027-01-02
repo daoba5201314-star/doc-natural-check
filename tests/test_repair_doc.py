@@ -137,3 +137,36 @@ def test_metadata_and_authorship_are_not_repair_options(tmp_path):
     })
     with pytest.raises(ValueError):
         repair_file(source, fixes={"rewrite_metadata"})
+
+
+def test_repair_preserves_unused_namespace_declaration(tmp_path):
+    import zipfile
+    src = tmp_path / "ns.docx"
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" '
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        'mc:Ignorable="w14"><w:body><w:p><w:pPr><w:jc w:val="both"/></w:pPr>'
+        '<w:r><w:t>\u3000\u3000\u6b63\u6587\u200b</w:t></w:r></w:p></w:body></w:document>'
+    )
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("word/document.xml", document)
+        z.writestr("[Content_Types].xml", "<Types/>")
+    out = tmp_path / "ns_repaired.docx"
+    result = repair_file(src, out, {"remove_zero_width", "normalize_spaces"})
+    with zipfile.ZipFile(out) as z:
+        xml = z.read("word/document.xml").decode("utf-8")
+    assert 'xmlns:w14=' in xml
+    assert xml.index("<w:ind") < xml.index("<w:jc")
+    assert result["changes"].get("U+200B") == 1
+
+
+def test_repair_rejects_mismatched_output_extension(tmp_path):
+    src = tmp_path / "a.txt"
+    src.write_text("x\u200b", encoding="utf-8")
+    try:
+        repair_file(src, tmp_path / "a.docx", {"remove_zero_width"})
+        raise AssertionError("should reject")
+    except ValueError:
+        pass

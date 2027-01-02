@@ -131,7 +131,7 @@ Every authenticity finding must state what was detected, why it matters, plausib
 1. 确认用户有权上传/检查该文件；提醒用户不要上传不适合交给当前平台处理的敏感资料。
 2. 确认文件格式在支持范围内，并确认审计场景：academic、report 或 casual。用户未指定时默认 report。
 3. 实际运行审计脚本或可用的受信工具，例如：
-   `python3 scripts/check_doc.py --json --mode report --output-language en <file>`
+   `python3 scripts/check_doc.py --json --mode report --output-language zh <file>`
    场景可替换为 academic 或 casual。不要只读本 Skill 后就声称完成审计。
 4. 检查工具是否返回错误；如解析失败、文件不支持或工具不可用，明确说明，不能编造结果。
 5. 根据报告中的等级、规则、证据和位置解释每条重要发现。使用用户交流语言撰写说明；保留原始证据文本，必要时附翻译。
@@ -145,7 +145,7 @@ Every authenticity finding must state what was detected, why it matters, plausib
 1. Confirm that the user is authorized to submit and review the file. Remind them not to upload sensitive material to a service unless they are comfortable with its data-handling policy.
 2. Confirm that the file format is supported. Select an audit mode: academic, report, or casual. Use report by default if the user has not specified one.
 3. Actually run the audit script or an available trusted tool, for example:
-   `python3 scripts/check_doc.py --json --mode report <file>`
+   `python3 scripts/check_doc.py --json --mode report --output-language en <file>`
    Replace report with academic or casual when appropriate. Reading this skill alone is not an audit.
 4. Check for tool errors. If parsing fails, the format is unsupported, or the tool is unavailable, say so clearly; never invent findings.
 5. Explain important findings using their severity, rule, evidence, and location. Write the explanation in the user's conversation language. Preserve original evidence excerpts and translate them when useful.
@@ -204,6 +204,7 @@ python3 scripts/check_doc.py --json --mode academic <file>
 python3 scripts/check_doc.py --json --mode report <file>
 python3 scripts/check_doc.py --json --mode casual <file>
 python3 scripts/check_doc.py --ignore cliche,uniform <file>
+python3 scripts/repair_doc.py <file> --remove-zero-width --output-language zh
 ```
 
 - academic：学术文稿；report：普通报告（默认）；casual：日常文稿。

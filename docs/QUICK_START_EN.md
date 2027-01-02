@@ -4,10 +4,10 @@ This guide is for first-time users. You do not need to understand the source cod
 
 ## What the tool does
 
-doc-natural-check performs a **read-only audit** of supported documents. It checks selected metadata, structural and formatting signals, hidden characters, chat residue, and writing-style patterns.
+doc-natural-check starts with a **read-only audit**, then repairs selected issues only after your approval, and finally re-audits the result. Repairs always create a separate copy and never overwrite the source.
 
 - Supported formats: `.docx`, `.xlsx`, `.pptx`, `.txt`, and `.md`.
-- The original file is not modified by the audit script.
+- The audit phase never modifies the source; the repair phase writes only to a separate copy.
 - The tool cannot prove that a document was written by AI or by a human.
 - Style signals can produce false positives. Do not rewrite natural text merely to reduce the number of findings.
 - It does not falsify authorship, timestamps, or revision history, and it does not guarantee that a document will pass an AI detector.
@@ -28,7 +28,7 @@ After setup, upload a document and specify the context. Examples:
 
 - “Please audit this thesis in academic mode.”
 - “Please check this Word report in report mode.”
-- “Explain the evidence, location, and recommendation for each finding. Do not modify the original file.”
+- “First audit the document and show me a repair plan. Make changes only after I approve; preserve the original and save a separate copy.”
 
 Platform capabilities vary. Reading a skill does not automatically grant an agent access to files or permission to run Python. If the agent cannot execute the audit, it must say so and must not invent results.
 
@@ -100,6 +100,30 @@ The script detects the **document language** automatically and applies Chinese r
 For example, if you ask in English to audit a Chinese thesis, the document is checked with Chinese rules while the findings are explained in English. Original Chinese evidence should remain visible, with an English explanation alongside it.
 
 Choose the presentation language independently with `--output-language zh|en`. The JSON report keeps legacy fields for compatibility and adds a `localized` object. For English output, read `localized.summary`, `localized.error`, and `localized.findings`; original evidence is preserved, and each translated finding includes its original message for traceability. The HTTP API and MCP tool also accept `output_language: "en"`.
+
+## Repair after the audit
+
+Audit first, then decide whether to repair. The agent must show the selected changes, locations, and possible impact, and wait for your approval.
+
+The current repair script supports these explicit operations:
+
+\`\`\`bash
+python3 scripts/repair_doc.py report.docx --json --remove-zero-width
+python3 scripts/repair_doc.py report.docx --normalize-spaces
+python3 scripts/repair_doc.py notes.txt --remove-zero-width --trim-trailing-whitespace
+\`\`\`
+
+- \`--remove-zero-width\`: remove U+200B and embedded U+FEFF.
+- \`--normalize-spaces\`: normalize full-width spaces after approval; leading full-width spaces in Word paragraphs are converted to first-line indentation where possible.
+- \`--trim-trailing-whitespace\`: trim trailing spaces and tabs on TXT/MD lines.
+- By default, the output is \`<filename>_repaired.<extension>\`; use \`--output\` to choose another path.
+- Existing output files are never overwritten. The source remains unchanged.
+
+Wording, paragraph organization, and heading-style changes require an agent with real document-editing capability and your approval of the specific plan. Re-audit the result and provide a change summary and separate output copy.
+
+Authorship, creation timestamps, revision history, citations, formulas, and provenance are not automatically rewritten. Do not mechanically rewrite prose to reduce AI-style signals.
+
+See the [Bilingual Repair Guide](REPAIR_GUIDE_BILINGUAL.md) for details.
 
 ## File privacy
 

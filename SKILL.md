@@ -127,6 +127,10 @@ The script supports .docx, .xlsx, .pptx, .txt, and .md. The core auditor uses th
 - 每条重要发现的等级、规则、位置、证据和建议；
 - 工具错误、未覆盖范围及人工核验事项。
 
+审计报告结束时，可以主动询问用户是否希望查看修复方案；只提出“先列出方案供确认”，不得未经确认就运行修复。
+
+At the end of an audit report, you may ask whether the user wants a proposed repair plan. Offer to show the plan for approval first; never run repairs before approval.
+
 A useful report should include:
 - File name, format, and audit mode;
 - Detected document language (zh/en/mixed/unknown);
